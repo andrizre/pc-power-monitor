@@ -55,8 +55,9 @@ function createTray() {
 }
 
 async function initSensors() {
-  sensors = createSensors({ tdpW: config.tdpW });
-  await sensors.init();
+  const next = createSensors({ tdpW: config.tdpW });
+  await next.init();
+  sensors = next;
 }
 
 async function poll() {
@@ -82,6 +83,8 @@ async function poll() {
     };
     store.appendSample(sample);
     samples.push(sample);
+    const cutoff = sample.t - 90 * 86400000;
+    while (samples.length && samples[0].t < cutoff) samples.shift();
     if (win && !win.isDestroyed()) win.webContents.send('sample', sample);
     if (tray) tray.setToolTip('PC: ' + w + ' W');
   } catch (e) {
@@ -123,8 +126,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     store = createStore(app.getPath('userData'));
     config = store.loadConfig();
-    samples = store.readSamples();
     store.pruneOlderThan(90);
+    samples = store.readSamples();
     registerIpc();
     createWindow();
     createTray();

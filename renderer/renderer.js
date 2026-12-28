@@ -137,10 +137,14 @@
     tooltip.style.top = Math.max(24, best.y) + 'px';
   }
 
+  let refreshSeq = 0;
   async function refreshAll() {
+    const seq = ++refreshSeq;
+    const range = state.range;
     const [summary, history, series, meta] = await Promise.all([
-      window.api.getSummary(), window.api.getHistory(), window.api.getSeries(state.range), window.api.getMeta(),
+      window.api.getSummary(), window.api.getHistory(), window.api.getSeries(range), window.api.getMeta(),
     ]);
+    if (seq !== refreshSeq) return;
     state.series = series;
     renderSummary(summary);
     renderHistory(history);
@@ -192,8 +196,8 @@
     }
     state.config = res.config;
     errEl.textContent = 'Tersimpan.';
-    if (state.lastSample) renderLive(state.lastSample);
     await loadConfig();
+    if (state.lastSample) renderLive(state.lastSample);
     await refreshAll();
   });
 
@@ -216,14 +220,11 @@
   window.api.onSample((sample) => {
     renderLive(sample);
     state.sampleCount++;
-    if (state.sampleCount % 5 === 0) refreshAll();
-    else if (state.sampleCount % 30 === 0) refreshAll();
+    if (state.sampleCount % 5 === 0) refreshAll().catch(console.error);
   });
 
   (async () => {
     await loadConfig();
     await refreshAll();
-    const meta = await window.api.getMeta();
-    $('source-label').textContent = sourceLabel(meta);
-  })();
+  })().catch(console.error);
 })();
