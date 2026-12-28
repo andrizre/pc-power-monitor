@@ -1,0 +1,229 @@
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const state = { config: null, range: '24h', series: [], points: [], lastSample: null, sampleCount: 0 };
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const hhmm = (t) => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const hhmmss = (t) => hhmm(t) + ':' + pad2(new Date(t).getSeconds());
+  const ddmm = (t) => { const d = new Date(t); return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1); };
+
+  function sourceLabel(meta) {
+    if (meta.source === 'manual') return 'Manual ' + Calc.formatNumber(meta.manualW) + ' W';
+    return meta.lhm ? 'Sensor (LHM)' : 'Estimasi (LHM tidak terdeteksi)';
+  }
+
+  function renderLive(s) {
+    state.lastSample = s;
+    const w = s.w;
+    $('watt').innerHTML = Calc.formatNumber(Math.round(w)) + ' <small>W</small>';
+    $('cpu-gpu').textContent = s.cpu === null ? 'Sumber manual' : 'CPU ' + Calc.formatNumber(s.cpu, 1) + ' W · GPU ' + Calc.formatNumber(s.gpu, 1) + ' W';
+    const tariff = state.config ? state.config.tariff : 0;
+    $('per-hour').textContent = Calc.formatRupiah(w * tariff / 1000) + ' / jam';
+    $('per-day').textContent = Calc.formatRupiah(w * 24 * tariff / 1000) + ' / hari (24 jam)';
+  }
+
+  function renderSummary(s) {
+    $('today-kwh').textContent = Calc.formatNumber(s.today.kwh, 3) + ' kWh';
+    $('today-cost').textContent = Calc.formatRupiah(s.today.cost);
+    $('month-kwh').textContent = Calc.formatNumber(s.month.kwh, 3) + ' kWh';
+    $('month-cost').textContent = Calc.formatRupiah(s.month.cost);
+    const st = s.todayStats;
+    $('avg-w').textContent = Calc.formatNumber(Math.round(st.avgW)) + ' W';
+    $('peak-w').textContent = st.maxW ? Calc.formatNumber(Math.round(st.maxW)) + ' W' : '— W';
+    $('peak-meta').textContent = st.maxAt ? hhmm(st.maxAt) + ' · terendah ' + Calc.formatNumber(Math.round(st.minW)) + ' W ' + hhmm(st.minAt) : '—';
+  }
+
+  function renderHistory(rows) {
+    const body = $('hist-body');
+    body.innerHTML = '';
+    $('hist-empty').hidden = rows.length > 0;
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      const cells = [r.date, Calc.formatNumber(r.kwh, 3), Calc.formatRupiah(r.cost), Calc.formatNumber(Math.round(r.avgW)) + ' W', Calc.formatNumber(Math.round(r.maxW)) + ' W'];
+      for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
+      body.appendChild(tr);
+    }
+  }
+
+  function drawChart() {
+    const canvas = $('chart');
+    const wrap = canvas.parentElement;
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '12px "Helvetica Neue", Helvetica, Arial, sans-serif';
+
+    const pts = state.series;
+    const valid = pts.filter((p) => p.w !== null && p.w !== undefined);
+    state.points = [];
+    if (!valid.length) {
+      ctx.fillStyle = '#4a4740';
+      ctx.fillText('Belum ada data', 8, H / 2);
+      return;
+    }
+
+    const ml = 52, mr = 8, mt = 12, mb = 28;
+    const pw = W - ml - mr, ph = H - mt - mb;
+    let lo = Infinity, hi = -Infinity;
+    for (const p of valid) { if (p.w < lo) lo = p.w; if (p.w > hi) hi = p.w; }
+    if (hi === lo) { hi = lo + 10; lo = Math.max(0, lo - 10); }
+    else { const pad = (hi - lo) * 0.08; hi += pad; lo = Math.max(0, lo - pad); }
+
+    const now = Date.now();
+    const t0 = state.range === '7d' ? pts[0].t : now - 24 * 3600000;
+    const t1 = state.range === '7d' ? pts[pts.length - 1].t + 3600000 : now;
+    const x = (t) => ml + ((t - t0) / Math.max(1, t1 - t0)) * pw;
+    const y = (w) => mt + (1 - (w - lo) / (hi - lo)) * ph;
+
+    // grid + y labels
+    ctx.strokeStyle = '#C9C5BC'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#4a4740'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 3; i++) {
+      const gy = mt + (ph * i) / 3;
+      ctx.beginPath(); ctx.moveTo(ml, gy + 0.5); ctx.lineTo(W - mr, gy + 0.5); ctx.stroke();
+      const val = hi - ((hi - lo) * i) / 3;
+      ctx.fillText(Math.round(val) + ' W', ml - 6, gy);
+    }
+
+    // x labels
+    ctx.textBaseline = 'top';
+    const ticks = state.range === '7d' ? 6 : 5;
+    for (let i = 0; i <= ticks; i++) {
+      const t = t0 + ((t1 - t0) * i) / ticks;
+      ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
+      ctx.fillText(state.range === '7d' ? ddmm(t) + ' ' + pad2(new Date(t).getHours()) + ':00' : hhmm(t), x(t), H - mb + 8);
+    }
+
+    // line + area, break on null
+    const step = state.range === '7d' ? 1 : Math.max(1, Math.floor(pts.length / Math.max(1, pw * 1.5)));
+    let seg = [];
+    const flush = () => {
+      if (!seg.length) return;
+      ctx.beginPath();
+      seg.forEach((p, i) => { const px = x(p.t), py = y(p.w); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      ctx.strokeStyle = '#E30613'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.lineTo(x(seg[seg.length - 1].t), mt + ph);
+      ctx.lineTo(x(seg[0].t), mt + ph);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(227, 6, 19, 0.08)';
+      ctx.fill();
+      seg = [];
+    };
+    for (let i = 0; i < pts.length; i += (i === pts.length - 1 ? 1 : step)) {
+      const p = pts[i];
+      if (p.w === null || p.w === undefined) { flush(); continue; }
+      seg.push(p);
+      state.points.push({ x: x(p.t), y: y(p.w), t: p.t, w: p.w });
+    }
+    flush();
+  }
+
+  function onHover(e) {
+    const tooltip = $('tooltip');
+    if (!state.points.length) { tooltip.hidden = true; return; }
+    const rect = $('chart').getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    let best = state.points[0], bd = Infinity;
+    for (const p of state.points) { const d = Math.abs(p.x - mx); if (d < bd) { bd = d; best = p; } }
+    tooltip.hidden = false;
+    tooltip.textContent = (state.range === '7d' ? ddmm(best.t) + ' ' + pad2(new Date(best.t).getHours()) + ':00' : hhmmss(best.t)) + ' · ' + Calc.formatNumber(Math.round(best.w)) + ' W';
+    tooltip.style.left = Math.min(Math.max(best.x, 60), rect.width - 60) + 'px';
+    tooltip.style.top = Math.max(24, best.y) + 'px';
+  }
+
+  async function refreshAll() {
+    const [summary, history, series, meta] = await Promise.all([
+      window.api.getSummary(), window.api.getHistory(), window.api.getSeries(state.range), window.api.getMeta(),
+    ]);
+    state.series = series;
+    renderSummary(summary);
+    renderHistory(history);
+    $('source-label').textContent = sourceLabel(meta);
+    drawChart();
+  }
+
+  async function loadConfig() {
+    const cfg = await window.api.getConfig();
+    state.config = cfg;
+    $('tariff').value = cfg.tariff;
+    $('baseline').value = cfg.baselineW;
+    $('tdp').value = cfg.tdpW;
+    $('source').value = cfg.source;
+    $('manual').value = cfg.manualW;
+    const presets = ['1352', '1444.7', '1699.53'];
+    const match = presets.find((p) => Number(p) === cfg.tariff);
+    $('preset').value = match || '';
+    $('manual').disabled = cfg.source !== 'manual';
+  }
+
+  $('preset').addEventListener('change', () => {
+    if ($('preset').value !== '') $('tariff').value = $('preset').value;
+  });
+  $('tariff').addEventListener('input', () => {
+    const presets = ['1352', '1444.7', '1699.53'];
+    $('preset').value = presets.find((p) => Number(p) === Number($('tariff').value)) || '';
+  });
+  $('source').addEventListener('change', () => {
+    $('manual').disabled = $('source').value !== 'manual';
+  });
+
+  $('settings').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const num = (id) => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
+    const cfg = {
+      tariff: num('tariff'),
+      baselineW: num('baseline'),
+      tdpW: num('tdp'),
+      source: $('source').value,
+      manualW: num('manual'),
+    };
+    const res = await window.api.saveConfig(cfg);
+    const errEl = $('settings-error');
+    if (res.error) {
+      const names = { tariff: 'Tarif', baselineW: 'Baseline', tdpW: 'TDP', manualW: 'Watt manual', source: 'Sumber' };
+      errEl.textContent = res.error.replace(/^Nilai (\w+) tidak valid\.$/, (m, k) => 'Nilai ' + (names[k] || k) + ' tidak valid.');
+      return;
+    }
+    state.config = res.config;
+    errEl.textContent = 'Tersimpan.';
+    if (state.lastSample) renderLive(state.lastSample);
+    await loadConfig();
+    await refreshAll();
+  });
+
+  document.querySelectorAll('.toggle button').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      state.range = btn.id === 'range-7d' ? '7d' : '24h';
+      $('range-24h').setAttribute('aria-pressed', String(state.range === '24h'));
+      $('range-7d').setAttribute('aria-pressed', String(state.range === '7d'));
+      state.series = await window.api.getSeries(state.range);
+      drawChart();
+    });
+  });
+
+  $('chart').addEventListener('mousemove', onHover);
+  $('chart').addEventListener('mouseleave', () => { $('tooltip').hidden = true; });
+
+  let resizeTimer;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
+
+  window.api.onSample((sample) => {
+    renderLive(sample);
+    state.sampleCount++;
+    if (state.sampleCount % 5 === 0) refreshAll();
+    else if (state.sampleCount % 30 === 0) refreshAll();
+  });
+
+  (async () => {
+    await loadConfig();
+    await refreshAll();
+    const meta = await window.api.getMeta();
+    $('source-label').textContent = sourceLabel(meta);
+  })();
+})();
