@@ -153,6 +153,7 @@
     renderSummary(summary);
     renderHistory(history);
     $('source-label').textContent = sourceLabel(meta);
+    if (meta.version) $('version').textContent = 'PC Power Monitor v' + meta.version;
     drawChart();
   }
 
@@ -168,6 +169,7 @@
     const match = presets.find((p) => Number(p) === cfg.tariff);
     $('preset').value = match || '';
     $('manual').disabled = cfg.source !== 'manual';
+    $('autostart').checked = await window.api.getAutoStart();
   }
 
   $('preset').addEventListener('change', () => {
@@ -203,6 +205,11 @@
     await loadConfig();
     if (state.lastSample) renderLive(state.lastSample);
     await refreshAll();
+  });
+
+  $('autostart').addEventListener('change', async () => {
+    const actual = await window.api.setAutoStart($('autostart').checked);
+    $('autostart').checked = actual;
   });
 
   $('reset-history').addEventListener('click', async () => {

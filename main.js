@@ -6,6 +6,7 @@ const { createSensors } = require('./src/sensors.js');
 
 app.setPath('userData', require('node:path').join(app.getPath('appData'), 'pc-power-monitor'));
 
+const isAutoStart = process.argv.includes('--autostart');
 let win = null;
 let tray = null;
 let store, config, sensors, samples = [], isQuitting = false, busy = false, sampleTimer = null;
@@ -32,6 +33,8 @@ function createWindow() {
     minHeight: 560,
     backgroundColor: '#F2EFE8',
     autoHideMenuBar: true,
+    show: !isAutoStart,
+    icon: path.join(__dirname, 'build', 'icon.ico'),
     title: 'PC Power Monitor',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -96,6 +99,13 @@ async function poll() {
   }
 }
 
+// Portable exe: process.execPath menunjuk folder temp hasil extract, jadi pakai path exe asli.
+function autoStartTarget() {
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const args = app.isPackaged ? ['--autostart'] : [path.join(__dirname), '--autostart'];
+  return { path: exe, args };
+}
+
 function registerIpc() {
   ipcMain.handle('config:get', () => config);
   ipcMain.handle('config:save', async (_e, cfg) => {
@@ -122,7 +132,17 @@ function registerIpc() {
     source: config.source,
     manualW: config.manualW,
     now: Date.now(),
+    version: app.getVersion(),
   }));
+  ipcMain.handle('autostart:get', () => {
+    const t = autoStartTarget();
+    return app.getLoginItemSettings({ path: t.path, args: t.args }).openAtLogin;
+  });
+  ipcMain.handle('autostart:set', (_e, enabled) => {
+    const t = autoStartTarget();
+    app.setLoginItemSettings({ openAtLogin: !!enabled, path: t.path, args: t.args });
+    return app.getLoginItemSettings({ path: t.path, args: t.args }).openAtLogin;
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {

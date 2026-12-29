@@ -1,6 +1,6 @@
 {
   "name": "pc-power-monitor",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Monitor PC power usage realtime, grafik, summary biaya listrik, history",
   "main": "main.js",
@@ -15,7 +15,7 @@
   "build": {
     "appId": "com.harit.pcpower",
     "productName": "PC Power Monitor",
-    "files": ["main.js", "preload.js", "src/**", "renderer/**", "package.json"],
-    "win": { "target": "portable" }
+    "files": ["main.js", "preload.js", "src/**", "renderer/**", "build/icon.ico", "package.json"],
+    "win": { "target": "portable", "icon": "build/icon.ico" }
   }
 }

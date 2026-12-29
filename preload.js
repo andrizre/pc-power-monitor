@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('api', {
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   getSeries: (range) => ipcRenderer.invoke('series:get', range),
   getMeta: () => ipcRenderer.invoke('meta:get'),
+  getAutoStart: () => ipcRenderer.invoke('autostart:get'),
+  setAutoStart: (enabled) => ipcRenderer.invoke('autostart:set', enabled),
 });
