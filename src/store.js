@@ -47,6 +47,10 @@ function createStore(dir) {
       fs.mkdirSync(dir, { recursive: true });
       fs.appendFileSync(histFile, JSON.stringify(sample) + '\n');
     },
+    clearHistory() {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(histFile, '');
+    },
     pruneOlderThan(days, now = Date.now()) {
       const cutoff = now - days * 86400000;
       let samples;

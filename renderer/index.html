@@ -73,7 +73,9 @@
   input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
   button.save { grid-column: span 2; font: inherit; font-size: var(--t-md); background: var(--ink); color: var(--paper); border: 0; border-radius: 0; height: 44px; cursor: pointer; }
-  button.save:hover { background: var(--red); }
+  button.save:hover { background: var(--red-text); }
+  button.reset { font: inherit; font-size: var(--t-md); background: transparent; color: var(--ink); border: 1px solid var(--ink); border-radius: 0; height: 44px; cursor: pointer; }
+  button.reset:hover { background: var(--rule); }
   .error { grid-column: 1 / -1; color: var(--red-text); font-size: var(--t-sm); margin: 0; min-height: 1.2em; }
   .saved { color: var(--ink); }
 </style>
@@ -168,7 +170,8 @@
         <label for="manual">Watt manual</label>
         <input id="manual" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
       </div>
-      <div class="field wide" style="grid-column: span 4"></div>
+      <div class="field wide" style="grid-column: span 2"></div>
+      <button class="reset" id="reset-history" type="button" style="grid-column: span 2">Reset history</button>
       <button class="save" type="submit">Simpan</button>
       <p class="error" id="settings-error" aria-live="polite"></p>
     </form>

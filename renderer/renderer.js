@@ -115,11 +115,15 @@
       ctx.fill();
       seg = [];
     };
+    const maxGap = state.range === '7d' ? 3600000 * 1.5 : 30000;
+    let lastT = null;
     for (let i = 0; i < pts.length; i += (i === pts.length - 1 ? 1 : step)) {
       const p = pts[i];
-      if (p.w === null || p.w === undefined) { flush(); continue; }
+      if (p.w === null || p.w === undefined) { flush(); lastT = null; continue; }
+      if (lastT !== null && p.t - lastT > maxGap) flush();
       seg.push(p);
       state.points.push({ x: x(p.t), y: y(p.w), t: p.t, w: p.w });
+      lastT = p.t;
     }
     flush();
   }
@@ -199,6 +203,13 @@
     await loadConfig();
     if (state.lastSample) renderLive(state.lastSample);
     await refreshAll();
+  });
+
+  $('reset-history').addEventListener('click', async () => {
+    if (!window.confirm('Hapus semua history pemakaian? Pengaturan tetap disimpan.')) return;
+    await window.api.clearHistory();
+    await refreshAll();
+    if (state.lastSample) renderLive(state.lastSample);
   });
 
   document.querySelectorAll('.toggle button').forEach((btn) => {

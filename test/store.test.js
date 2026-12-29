@@ -36,6 +36,15 @@ test('pruneOlderThan removes samples older than days', () => {
   assert.deepEqual(st.readSamples().map((s) => s.w), [2]);
 });
 
+test('clearHistory empties file but keeps config', () => {
+  const st = S.createStore(tmp());
+  st.appendSample({ t: 1000, w: 120 });
+  st.saveConfig({ tariff: 1352, baselineW: 50, tdpW: 65, source: 'auto', manualW: 200 });
+  st.clearHistory();
+  assert.deepEqual(st.readSamples(), []);
+  assert.equal(st.loadConfig().tariff, 1352);
+});
+
 test('loadConfig defaults when missing', () => {
   const st = S.createStore(tmp());
   assert.deepEqual(st.loadConfig(), S.DEFAULT_CONFIG);

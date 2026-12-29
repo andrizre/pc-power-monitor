@@ -111,6 +111,11 @@ function registerIpc() {
   });
   ipcMain.handle('summary:get', () => Calc.summarize(samples, config.tariff));
   ipcMain.handle('history:get', () => Calc.historyByDay(samples, config.tariff));
+  ipcMain.handle('history:clear', () => {
+    store.clearHistory();
+    samples = [];
+    return true;
+  });
   ipcMain.handle('series:get', (_e, range) => range === '7d' ? Calc.series7d(samples) : Calc.series24h(samples));
   ipcMain.handle('meta:get', () => ({
     lhm: sensors ? sensors.lhm : false,

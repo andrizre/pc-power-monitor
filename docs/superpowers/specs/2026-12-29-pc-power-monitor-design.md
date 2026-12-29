@@ -60,10 +60,10 @@ pc-power-monitor/
 ### UI (satu window 1100×760, gaya Swiss)
 - Header meta + rule: judul `PC POWER` + status live (titik merah berdenyut halus, CSS) + sumber.
 - **Live**: angka watt besar (64px) + `Rp/jam` + estimasi `Rp/hari` (24 jam) di kanan; strip hairline.
-- **Grafik**: canvas selebar kolom; toggle `24 JAM` / `7 HARI`; sumbu Y watt dengan label min/max/avg; garis merah; area arsir tipis; hover → tooltip waktu + watt. Data 24 jam = sampel 2s (di-downsample ke lebar canvas), 7 hari = rata-rata per jam.
+- **Grafik**: canvas selebar kolom; toggle `24 JAM` / `7 HARI`; sumbu Y watt dengan label min/max/avg; garis merah; area arsir tipis; hover → tooltip waktu + watt. Data 24 jam = sampel 2s (di-downsample ke lebar canvas), 7 hari = rata-rata per jam. Garis diputus saat jeda sampel > 30 detik (24 jam) atau bucket kosong (7 hari) — jeda app mati/sleep tidak disambung.
 - **Summary**: grid 12 kolom, baris hairline: kWh hari ini, Rp hari ini, kWh bulan ini, Rp bulan ini, rata-rata W (hari ini), puncak (W + jam, hari ini), terendah (W + jam, hari ini).
 - **History**: tabel per hari (tanggal, kWh, Rp, avg W, puncak W), terbaru di atas, maks 30 baris.
-- **Settings** (panel di bawah, form): tarif Rp/kWh + preset golongan, baseline W, TDP CPU, sumber `Auto` / `Manual` + input watt manual. Tombol `Simpan`; validasi error inline.
+- **Settings** (panel di bawah, form): tarif Rp/kWh + preset golongan, baseline W, TDP CPU, sumber `Auto` / `Manual` + input watt manual. Tombol `Simpan`; validasi error inline. Tombol `Reset history` (konfirmasi dulu) mengosongkan `history.jsonl` + memori; config tetap.
 
 ### Aturan hitung
 - `wattTotal = source === 'manual' ? manualW : cpuW + gpuW + baselineW`

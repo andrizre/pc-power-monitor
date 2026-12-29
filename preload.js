@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   saveConfig: (cfg) => ipcRenderer.invoke('config:save', cfg),
   getSummary: () => ipcRenderer.invoke('summary:get'),
   getHistory: () => ipcRenderer.invoke('history:get'),
+  clearHistory: () => ipcRenderer.invoke('history:clear'),
   getSeries: (range) => ipcRenderer.invoke('series:get', range),
   getMeta: () => ipcRenderer.invoke('meta:get'),
 });
