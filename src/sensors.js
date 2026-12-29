@@ -2,7 +2,7 @@ const os = require('node:os');
 const { execFile } = require('node:child_process');
 
 const NVIDIA_ARGS = ['--query-gpu=power.draw', '--format=csv,noheader,nounits'];
-const LHM_PS = "Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -ErrorAction Stop | Where-Object { $_.SensorType -eq 'Power' -and $_.Name -eq 'CPU Package' } | Select-Object -First 1 -ExpandProperty Value";
+const LHM_URL = 'http://127.0.0.1:8085/data.json';
 const NUM_RE = /^-?\d+(\.\d+)?$/;
 
 function parseNumber(out) {
@@ -13,6 +13,21 @@ function parseNumber(out) {
 }
 function parseNvidiaSmi(out) { return parseNumber(out); }
 function parseLhmPower(out) { return parseNumber(out); }
+
+// LHM data.json: cari node "CPU Package" (Type Power), nilainya string seperti "35.2 W"
+function parseLhmData(root) {
+  let found = null;
+  (function walk(node) {
+    if (!node || found !== null) return;
+    const text = typeof node.Text === 'string' ? node.Text.trim() : '';
+    if (text === 'CPU Package' && typeof node.Value === 'string') {
+      const v = parseFloat(node.Value);
+      if (Number.isFinite(v)) { found = v; return; }
+    }
+    if (Array.isArray(node.Children)) for (const c of node.Children) walk(c);
+  })(root);
+  return found;
+}
 
 function cpuLoad(prev, cur) {
   if (!prev || !cur || !prev.length || prev.length !== cur.length) return 0;
@@ -46,8 +61,13 @@ function createSensors({ tdpW } = {}) {
   let prevCpus = null;
 
   async function readLhm() {
-    const out = await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', LHM_PS], 2500);
-    return out === null ? null : parseLhmPower(out);
+    try {
+      const res = await fetch(LHM_URL, { signal: AbortSignal.timeout(2000) });
+      if (!res.ok) return null;
+      return parseLhmData(await res.json());
+    } catch {
+      return null;
+    }
   }
 
   return {
@@ -78,4 +98,4 @@ function createSensors({ tdpW } = {}) {
   };
 }
 
-module.exports = { parseNvidiaSmi, parseLhmPower, cpuLoad, estimateCpuW, createSensors };
+module.exports = { parseNvidiaSmi, parseLhmPower, parseLhmData, cpuLoad, estimateCpuW, createSensors };

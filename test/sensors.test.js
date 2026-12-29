@@ -15,6 +15,23 @@ test('parseLhmPower', () => {
   assert.equal(S.parseLhmPower('n/a'), null);
 });
 
+test('parseLhmData finds CPU Package power in data.json tree', () => {
+  const tree = {
+    Text: 'Sensor', Children: [
+      { Text: 'Intel Core i5-10400F', Children: [
+        { Text: 'CPU Package', Value: '38.4 W', Type: 'Power' },
+        { Text: 'CPU Cores', Value: '12.0 W', Type: 'Power' },
+      ] },
+      { Text: 'NVIDIA GeForce GTX 1070', Children: [
+        { Text: 'GPU Power', Value: '30.1 W', Type: 'Power' },
+      ] },
+    ],
+  };
+  assert.equal(S.parseLhmData(tree), 38.4);
+  assert.equal(S.parseLhmData({ Text: 'Sensor', Children: [] }), null);
+  assert.equal(S.parseLhmData(null), null);
+});
+
 test('cpuLoad from cpu time deltas', () => {
   const cpus = (user, idle) => [{ times: { user, nice: 0, sys: 0, irq: 0, idle } }];
   // prev total=100, cur total=200 -> delta 100; idle delta 50 -> load 0.5
