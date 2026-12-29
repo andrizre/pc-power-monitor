@@ -1,0 +1,14 @@
+{
+  "name": "pc-power-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monitor PC power usage realtime, grafik, summary biaya listrik, history",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "electron": "^38.0.0"
+  }
+}
