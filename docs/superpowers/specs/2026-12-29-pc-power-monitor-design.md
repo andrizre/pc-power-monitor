@@ -67,7 +67,7 @@ pc-power-monitor/
 
 ### Aturan hitung
 - `wattTotal = source === 'manual' ? manualW : cpuW + gpuW + baselineW`
-- `kwh = Σ(w_i * dt_i) / 3.6e6` (watt × milidetik / 3.6e6), `dt_i` = selisih waktu aktual ke sampel sebelumnya; kalau `dt > 10.000 ms` (sleep/app tutup) maka `dt = 0` (tidak dihitung). Sampel pertama `dt = 0`.
+- `kwh = Σ(w_i * dt_i) / 3.6e9` (watt × milidetik / 3,6 miliar = 1 kWh), `dt_i` = selisih waktu aktual ke sampel sebelumnya; kalau `dt > 10.000 ms` (sleep/app tutup) maka `dt = 0` (tidak dihitung). Sampel pertama `dt = 0`.
 - `biaya = kwh * tarif` (tarif yang berlaku saat agregasi dihitung, bukan disimpan per sampel).
 - Agregasi harian pakai tanggal lokal; bulan = tanggal lokal bulan berjalan.
 - Rata-rata / puncak / terendah = sampel hari ini (tanggal lokal); puncak/terendah menyimpan timestamp lokal.

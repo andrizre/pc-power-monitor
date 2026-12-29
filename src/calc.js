@@ -23,7 +23,7 @@
       if (dt <= 0 || dt > MAX_DT_MS) continue;
       sum += samples[i].w * dt;
     }
-    return sum / 3.6e6;
+    return sum / 3.6e9;
   }
 
   // energi per sampel: w_i * dt_i (dt ke sampel sebelumnya, gap > 10s = 0)
@@ -33,7 +33,7 @@
       let kwh = 0;
       if (i > 0) {
         const dt = samples[i].t - samples[i - 1].t;
-        if (dt > 0 && dt <= MAX_DT_MS) kwh = samples[i].w * dt / 3.6e6;
+        if (dt > 0 && dt <= MAX_DT_MS) kwh = samples[i].w * dt / 3.6e9;
       }
       out.push(kwh);
     }
