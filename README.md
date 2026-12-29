@@ -43,6 +43,20 @@ Disimpan di `%APPDATA%\pc-power-monitor\`:
 - Biaya = total kWh × tarif.
 - `Rp/jam` dan `Rp/hari` di layar = proyeksi dari daya saat ini, bukan tagihan aktual.
 
+## Pemakaian resource
+
+Diukur 2026-12-30 di i5-10400F (12 thread), 24 GB RAM, Windows 11, app jalan di background (sampel 2 detik, sumber `Sensor (LHM)`), rata-rata 10 detik idle:
+
+| Proses | CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) |
+|---|---:|---:|---:|---:|
+| PC Power Monitor (5 proses Electron) | 0,05–0,08% | 0,6–1,1% | ~278 MB | ~913 MB |
+| LibreHardwareMonitor | 0,27–0,35% | 3–4% | ~203 MB | ~156 MB |
+
+- Working set dijumlah antar proses bisa dobel (memori bersama dihitung per proses); private bytes lebih dekat ke RAM nyata.
+- LHM lebih berat dari app-nya sendiri karena membaca semua sensor (CPU, GPU, disk, network) tiap ~1 detik. Kalau cuma butuh CPU Package, sensor lain bisa dimatikan di LHM.
+- Disk: `history.jsonl` ~51 byte/sampel → ~2,1 MB/hari (sampel 2 detik nonstop) → maksimal ~190 MB setelah retensi 90 hari.
+- App tidak menyimpan data di luar `%APPDATA%\pc-power-monitor\`.
+
 ## Batasan
 
 - Angka CPU/komponen adalah estimasi (kecuali CPU Package dari LHM); akurasi dinding asli butuh smart plug (mis. Shelly Plus Plug S).
