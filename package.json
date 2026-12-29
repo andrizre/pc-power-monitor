@@ -9,6 +9,13 @@
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
-    "electron": "^38.0.0"
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.harit.pcpower",
+    "productName": "PC Power Monitor",
+    "files": ["main.js", "preload.js", "src/**", "renderer/**", "package.json"],
+    "win": { "target": "portable" }
   }
 }

@@ -4,6 +4,8 @@ const Calc = require('./src/calc.js');
 const { createStore } = require('./src/store.js');
 const { createSensors } = require('./src/sensors.js');
 
+app.setPath('userData', require('node:path').join(app.getPath('appData'), 'pc-power-monitor'));
+
 let win = null;
 let tray = null;
 let store, config, sensors, samples = [], isQuitting = false, busy = false, sampleTimer = null;
