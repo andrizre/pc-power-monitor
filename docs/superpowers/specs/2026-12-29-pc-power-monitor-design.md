@@ -21,7 +21,7 @@ Aplikasi desktop Windows pribadi untuk memantau konsumsi daya PC (i5-10400F + GT
 - CPU: coba WMI LibreHardwareMonitor (`root\LibreHardwareMonitor`, `Sensor` dengan `SensorType='Power'` dan `Name='CPU Package'`) via PowerShell; gagal/tidak ada → estimasi `load% * TDP` (TDP default 65W, load dari delta `os.cpus()`).
 - Baseline komponen lain (mobo/RAM/SSD/fan + losses PSU): konstanta editable, default 50W.
 - Total = cpuW + gpuW + baselineW (atau watt manual kalau source=manual).
-- Tarif default Rp 1.444,70/kWh; preset PLN 900VA 1.352, 1300VA 1.444,70, 2200VA 1.699,53; editable.
+- Tarif default Rp 1.444,70/kWh; preset PLN: 450VA subsidi 415, 900VA subsidi 605, 900VA RTM 1.352, 1300–2200VA 1.444,70, 3500VA+ 1.699,53; editable.
 - Data & config di `%APPDATA%\pc-power-monitor\`: `history.jsonl` (satu baris `{t, w, cpu, gpu}` per sampel, retensi 90 hari), `config.json`.
 - Gaya UI: Swiss/International sama dengan website (`#F2EFE8`, `#111111`, `#E30613` untuk display, `#C00511` untuk teks kecil, hairline `#C9C5BC`, tanpa shadow/rounded, spacing 8px).
 - Electron security: `contextIsolation: true`, `nodeIntegration: false`, preload `contextBridge`; validasi semua input angka di main process.

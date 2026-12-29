@@ -160,7 +160,7 @@
     $('tdp').value = cfg.tdpW;
     $('source').value = cfg.source;
     $('manual').value = cfg.manualW;
-    const presets = ['1352', '1444.7', '1699.53'];
+    const presets = ['415', '605', '1352', '1444.7', '1699.53'];
     const match = presets.find((p) => Number(p) === cfg.tariff);
     $('preset').value = match || '';
     $('manual').disabled = cfg.source !== 'manual';
@@ -170,7 +170,7 @@
     if ($('preset').value !== '') $('tariff').value = $('preset').value;
   });
   $('tariff').addEventListener('input', () => {
-    const presets = ['1352', '1444.7', '1699.53'];
+    const presets = ['415', '605', '1352', '1444.7', '1699.53'];
     $('preset').value = presets.find((p) => Number(p) === Number($('tariff').value)) || '';
   });
   $('source').addEventListener('change', () => {
