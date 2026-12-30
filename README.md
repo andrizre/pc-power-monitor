@@ -61,6 +61,15 @@ PC Power Monitor adalah aplikasi desktop Windows yang ditulis dengan Rust native
 3. Jika status menampilkan `ESTIMASI · LHM TIDAK TERDETEKSI`, klik **PASANG LHM** atau **NYALAKAN LHM**, lalu setujui prompt administrator.
 4. Buka tab **Pengaturan**, pilih golongan tarif PLN, lalu klik **SIMPAN**.
 
+### Linux
+
+Fork [andrizre/pc-power-monitor](https://github.com/andrizre/pc-power-monitor) menyediakan
+paket Linux **`.deb`** (Debian/Ubuntu), **`.rpm`** (Fedora/openSUSE), dan
+**`.pkg.tar.zst`** (Arch) di [Releases fork](https://github.com/andrizre/pc-power-monitor/releases/latest).
+Sensor CPU dibaca dari RAPL/hwmon (tombol **IZINKAN SENSOR** untuk izin baca RAPL),
+GPU dari `nvidia-smi` atau hwmon AMD, tray StatusNotifierItem, data di
+`~/.local/share/pc-power-monitor`. Panduan lengkap: [docs/linux.md](docs/linux.md).
+
 ## Persyaratan
 
 | Komponen | Status | Kegunaan |
@@ -186,7 +195,7 @@ schtasks /Delete /TN LibreHardwareMonitor /F
 
 ## Development
 
-**Prasyarat:** Windows, [Rust stable](https://rustup.rs/) (edition 2021), dan MSVC Build Tools.
+**Prasyarat:** Windows, [Rust stable](https://rustup.rs/) (edition 2021), dan MSVC Build Tools. Di Linux: Rust stable + `libxkbcommon-dev` dan `libwayland-dev` (lihat [docs/linux.md](docs/linux.md)).
 
 ```bash
 git clone https://github.com/mharits197/pc-power-monitor.git

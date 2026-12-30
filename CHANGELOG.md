@@ -4,6 +4,18 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.6.1] - 2026-12-31
+
+### Added
+- **Versi Linux** (fork andrizre): paket `.deb`, `.rpm`, dan `.pkg.tar.zst` x86_64 dari `packaging/build-linux-packages.sh`, lengkap dengan desktop entry dan ikon.
+- Sensor Linux: daya CPU dari RAPL (domain package, multi-socket, tahan wraparound) atau hwmon (`zenpower`/label CPU), GPU AMD dari hwmon `amdgpu` selain `nvidia-smi`, beban CPU dari `/proc/stat`, nama CPU dari `/proc/cpuinfo`.
+- Tombol **IZINKAN SENSOR** di Linux: izin baca RAPL sekali klik lewat `pkexec` + aturan udev permanen (pengganti setup LHM di Windows).
+- Tray StatusNotifierItem (ksni, tanpa GTK), autostart `~/.config/autostart`, data di `~/.local/share/pc-power-monitor` (XDG), buka URL via `xdg-open`.
+- Cek update Linux mengarah ke rilis fork dan membuka halaman rilis; update tidak dipasang otomatis karena file dimiliki package manager.
+
+### Changed
+- Tanpa host tray (mis. GNOME tanpa ekstensi AppIndicator), menutup jendela kini keluar dari aplikasi alih-alih bersembunyi tanpa jalan kembali.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added
