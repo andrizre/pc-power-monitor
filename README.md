@@ -78,13 +78,24 @@ Pemasangan LHM secara manual dijelaskan di [docs/lhm-setup.md](docs/lhm-setup.md
 flowchart LR
     LHM["LibreHardwareMonitor<br/>127.0.0.1:8085"] -->|daya CPU| S[Sampler 2 detik]
     EST["Beban CPU × TDP<br/>(fallback)"] -.->|jika LHM mati| S
-    NV["nvidia-smi"] -->|daya GPU| S
-    CFG["config.json"] -->|baseline, TDP, sumber| S
-    S --> H[("history.jsonl")]
-    H --> C[Kalkulasi kWh dan biaya]
-    C --> UI["UI iced"]
+    NV[nvidia-smi] -->|daya GPU| S
+    CFG[config.json] -->|baseline, TDP, sumber| S
+    S --> H[(history.jsonl)]
     S --> T[Tooltip tray]
+    S --> C[Kalkulasi kWh dan biaya]
+    H --> C
+    C --> UI[UI iced]
+    UI --> G[Grafik 24 jam / 7 hari]
+    UI --> R[Ringkasan hari ini dan bulan ini]
+    UI --> HI[Riwayat harian]
 ```
+
+Alur singkat:
+
+1. **Sampler** (worker thread) membaca daya CPU dari LHM, daya GPU dari `nvidia-smi`, lalu menjumlahkan baseline dari `config.json`. Jika LHM tidak aktif, daya CPU diestimasi dari beban × TDP.
+2. Setiap sampel ditulis ke `history.jsonl` dan dikirim ke UI serta tooltip tray.
+3. **Kalkulasi** mengubah history menjadi energi (kWh) dan biaya (Rp) berdasarkan tarif.
+4. **UI iced** menampilkan grafik 24 jam/7 hari, ringkasan hari ini dan bulan ini, serta riwayat harian.
 
 ### Rumus
 
