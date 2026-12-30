@@ -26,6 +26,7 @@ fn main() -> iced::Result {
     };
 
     platform::cleanup_legacy_autostart();
+    platform::reconcile_autostart();
     let tray_ok = platform::create_tray();
     let hidden = autostart_arg && tray_ok;
 

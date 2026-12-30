@@ -4,6 +4,12 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.5.3] - 2026-12-31
+
+### Fixed
+- Autostart tidak jalan setelah exe dipindah atau diganti versi baru: entri registry `Run` yang sudah ada sekarang ditulis ulang ke path exe aktif saat aplikasi dimulai.
+- Entri autostart lama (`electron.app.PC Power Monitor`, `com.harit.pcpower`) dibersihkan otomatis.
+
 ## [0.5.2] - 2026-12-30
 
 ### Changed

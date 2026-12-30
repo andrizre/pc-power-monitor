@@ -134,21 +134,66 @@ pub fn set_autostart(enabled: bool) -> bool {
     a.is_enabled().unwrap_or(false)
 }
 
-/// Remove the old Tauri autostart entry (identifier `com.harit.pcpower`) if present.
+/// Remove legacy autostart entries from older app identifiers if present.
 pub fn cleanup_legacy_autostart() {
     use std::os::windows::process::CommandExt;
-    let _ = Command::new("reg")
-        .args([
-            "delete",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "/v",
-            "com.harit.pcpower",
-            "/f",
-        ])
-        .creation_flags(0x08000000)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+    for name in ["com.harit.pcpower", "electron.app.PC Power Monitor"] {
+        let _ = Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                name,
+                "/f",
+            ])
+            .creation_flags(0x08000000)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
+fn run_value() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\0"
+        .encode_utf16()
+        .collect();
+    let name: Vec<u16> = "PC Power Monitor\0".encode_utf16().collect();
+    let mut buf = [0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut _,
+            &mut size,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    let len = (size as usize / 2).saturating_sub(1).min(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// If autostart is registered, rewrite it so it points at this executable.
+/// Heals stale paths after the exe is moved or replaced by a newer version.
+/// An entry that already matches the current exe is left untouched (so a
+/// deliberate disable in Task Manager stays respected).
+pub fn reconcile_autostart() {
+    let Some(existing) = run_value() else {
+        return;
+    };
+    let expected = format!("\"{}\" --autostart", exe_path());
+    if existing.trim().eq_ignore_ascii_case(&expected) {
+        return;
+    }
+    if let Some(a) = auto_launch() {
+        let _ = a.enable();
+    }
 }
 
 pub fn open_url(url: &str) {
