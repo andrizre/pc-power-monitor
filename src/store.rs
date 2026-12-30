@@ -19,10 +19,24 @@ pub struct Config {
     pub manual_w: f64,
     #[serde(default = "default_tdp_auto")]
     pub tdp_auto: bool,
+    /// "system" | "light" | "dark"
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Seconds between sensor samples (1, 2, or 5).
+    #[serde(default = "default_sample_secs")]
+    pub sample_secs: u64,
 }
 
 fn default_tdp_auto() -> bool {
     true
+}
+
+fn default_theme() -> String {
+    "system".into()
+}
+
+fn default_sample_secs() -> u64 {
+    2
 }
 
 impl Default for Config {
@@ -34,6 +48,8 @@ impl Default for Config {
             source: "auto".into(),
             manual_w: 200.0,
             tdp_auto: true,
+            theme: default_theme(),
+            sample_secs: default_sample_secs(),
         }
     }
 }
@@ -53,6 +69,12 @@ impl Config {
         num("manualW", self.manual_w, |n| (0.0..=5000.0).contains(&n))?;
         if self.source != "auto" && self.source != "manual" {
             return Err("Nilai source tidak valid.".into());
+        }
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            return Err("Nilai theme tidak valid.".into());
+        }
+        if !matches!(self.sample_secs, 1 | 2 | 5) {
+            return Err("Nilai sampleSecs tidak valid.".into());
         }
         Ok(())
     }
@@ -115,6 +137,17 @@ pub fn validate_config(v: &Value) -> Result<Config, String> {
         source,
         manual_w: num("manualW", |n| (0.0..=5000.0).contains(&n))?,
         tdp_auto: obj.get("tdpAuto").and_then(|x| x.as_bool()).unwrap_or(true),
+        theme: obj
+            .get("theme")
+            .and_then(|x| x.as_str())
+            .filter(|t| matches!(*t, "system" | "light" | "dark"))
+            .unwrap_or("system")
+            .to_string(),
+        sample_secs: obj
+            .get("sampleSecs")
+            .and_then(|x| x.as_u64())
+            .filter(|n| matches!(n, 1 | 2 | 5))
+            .unwrap_or(2),
     })
 }
 
@@ -146,6 +179,20 @@ pub fn load_config(dir: &Path) -> Config {
     }
     if let Some(b) = obj.get("tdpAuto").and_then(|x| x.as_bool()) {
         cfg.tdp_auto = b;
+    }
+    if let Some(t) = obj
+        .get("theme")
+        .and_then(|x| x.as_str())
+        .filter(|t| matches!(*t, "system" | "light" | "dark"))
+    {
+        cfg.theme = t.to_string();
+    }
+    if let Some(n) = obj
+        .get("sampleSecs")
+        .and_then(|x| x.as_u64())
+        .filter(|n| matches!(n, 1 | 2 | 5))
+    {
+        cfg.sample_secs = n;
     }
     cfg
 }
