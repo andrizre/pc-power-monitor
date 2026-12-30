@@ -4,6 +4,12 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- Bar + tombol **Pasang LHM / Nyalakan LHM** di bawah header saat LHM belum aktif (mode Auto). Klik → UAC sekali → script PowerShell elevated (`src-tauri/lhm-setup.ps1`): download & extract LHM v0.9.6 ke `C:\Tools\LibreHardwareMonitor` kalau belum ada, tulis config CPU-only + web server port 8085 + interval 2 detik + mulai di tray, daftarkan scheduled task autostart elevated, start LHM, tunggu `data.json` siap. Status berubah ke `Live · Sensor (LHM)` tanpa restart; error (UAC batal, download gagal, dll) tampil di bar.
+- Command Rust `lhm_setup`, field `meta.lhmInstalled`, dan patcher config `apply_lhm_config` (key LHM lain dipertahankan).
+
 ## [0.3.0] - 2026-12-30
 
 ### Changed

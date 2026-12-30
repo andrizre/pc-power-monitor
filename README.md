@@ -9,17 +9,20 @@ Aplikasi desktop Windows (Tauri 2: backend Rust + WebView2) untuk memantau konsu
 - Summary: kWh & Rp hari ini, kWh & Rp bulan ini, rata-rata, puncak, terendah.
 - History harian (retensi 90 hari) + tombol reset.
 - Pengaturan: tarif PLN (preset 450/900/1300-2200/3500 VA), baseline, TDP, sumber Auto/Manual.
+- Tombol **Pasang LHM / Nyalakan LHM** di app saat LHM belum aktif: satu kali izin admin (UAC), app download & extract LHM v0.9.6 (kalau belum ada), tulis config CPU-only + web server, daftarkan autostart elevated, lalu jalankan. Status langsung jadi `Live · Sensor (LHM)` tanpa restart.
 - Tray icon, mulai otomatis saat Windows nyala (opsional, tersembunyi di tray).
 
 ## Prasyarat
 
 - Windows 10/11 x64 + WebView2 Runtime (sudah ada di Windows 11).
-- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) jalan sebagai admin dengan **Options → Remote Web Server → Run** (port 8085) untuk membaca CPU package power. Tanpa ini, CPU diestimasi dari beban × TDP. Panduan bergambar: [docs/lhm-setup.md](docs/lhm-setup.md).
+- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) jalan sebagai admin dengan **Options → Remote Web Server → Run** (port 8085) untuk membaca CPU package power. Tanpa ini, CPU diestimasi dari beban × TDP. Paling gampang: klik tombol **Pasang LHM / Nyalakan LHM** di app (butuh internet saat pasang + izin admin sekali). Panduan manual bergambar: [docs/lhm-setup.md](docs/lhm-setup.md).
 - GPU NVIDIA + `nvidia-smi` di PATH untuk daya GPU asli (tanpa itu GPU = 0).
 
 ## Pakai
 
-Double-click `dist/PC Power Monitor 0.3.0.exe` (portable, tidak perlu install). Butuh WebView2 Runtime.
+Double-click `dist/PC Power Monitor 0.4.0.exe` (portable, tidak perlu install). Butuh WebView2 Runtime.
+
+Kalau status masih `Estimasi · LHM tidak terdeteksi`, klik tombol di bar bawah header (`Pasang LHM` kalau belum terpasang, `Nyalakan LHM` kalau sudah ada) lalu setujui prompt admin Windows. LHM dipasang di `C:\Tools\LibreHardwareMonitor` dan otomatis jalan tiap login.
 
 ## Development
 
