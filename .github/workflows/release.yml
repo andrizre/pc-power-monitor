@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check tag matches version
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "Tag $GITHUB_REF_NAME != version in src-tauri/Cargo.toml"; exit 1; }
+
+      - name: Test
+        shell: bash
+        run: |
+          node --test "test/*.test.js"
+          cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build portable exe
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          cp "src-tauri/target/release/pc-power-monitor.exe" "PC-Power-Monitor-$v.exe"
+          args=(--title "PC Power Monitor $v" --generate-notes)
+          case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "PC-Power-Monitor-$v.exe" "${args[@]}"
