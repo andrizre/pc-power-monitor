@@ -24,7 +24,10 @@ use crate::store::{Config, Sample};
 use crate::ui::{chart, theme};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
 const LHM_DEFAULT_MSG: &str = "LHM belum aktif — watt CPU masih estimasi.";
+#[cfg(not(windows))]
+const LHM_DEFAULT_MSG: &str = "Sensor CPU belum terbaca — watt CPU masih estimasi.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -88,7 +91,10 @@ impl SourceMode {
 impl fmt::Display for SourceMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            #[cfg(windows)]
             SourceMode::Auto => "Auto (LHM → estimasi)",
+            #[cfg(not(windows))]
+            SourceMode::Auto => "Auto (sensor → estimasi)",
             SourceMode::Manual => "Manual (watt tetap)",
         })
     }
@@ -246,12 +252,12 @@ pub fn spawn_worker(core: Shared, tx: mpsc::Sender<WorkerEvent>) {
 pub fn spawn_update_download(tx: mpsc::Sender<WorkerEvent>, release: crate::update::Release) {
     thread::spawn(move || {
         let res = (|| {
-            let url = release.asset_url.ok_or("Rilis tidak menyediakan file exe.")?;
+            let url = release.asset_url.ok_or("Rilis tidak menyediakan file update.")?;
             let exe = std::env::current_exe().map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
             let name = exe
                 .file_name()
                 .map(|n| format!("{}.new", n.to_string_lossy()))
-                .unwrap_or_else(|| "pc-power-monitor.exe.new".to_string());
+                .unwrap_or_else(|| "pc-power-monitor.new".to_string());
             let dest = exe.with_file_name(name);
             crate::update::download(&url, &dest, release.asset_size)?;
             Ok(dest)
@@ -276,7 +282,7 @@ pub fn spawn_lhm_setup(tx: mpsc::Sender<WorkerEvent>) {
                 let mut live = false;
                 for _ in 0..10 {
                     thread::sleep(Duration::from_secs(1));
-                    if sensors::read_lhm().is_some() {
+                    if sensors::cpu_sensor_live() {
                         live = true;
                         break;
                     }
@@ -284,7 +290,14 @@ pub fn spawn_lhm_setup(tx: mpsc::Sender<WorkerEvent>) {
                 if live {
                     Ok(())
                 } else {
-                    Err("LHM terpasang tapi sensor belum terdeteksi. Cek panduan LHM.".into())
+                    #[cfg(windows)]
+                    {
+                        Err("LHM terpasang tapi sensor belum terdeteksi. Cek panduan LHM.".into())
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        Err("Sensor belum terbaca. Cek panduan Linux untuk izin RAPL.".into())
+                    }
                 }
             }
         };
@@ -420,7 +433,14 @@ impl App {
                 match res {
                     Ok(()) => {
                         self.lhm_error = false;
-                        self.lhm_msg = "LHM aktif. Menunggu data sensor…".to_string();
+                        #[cfg(windows)]
+                        {
+                            self.lhm_msg = "LHM aktif. Menunggu data sensor…".to_string();
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            self.lhm_msg = "Sensor aktif. Menunggu data sensor…".to_string();
+                        }
                         self.lhm_installed = lhm::lhm_installed();
                         self.refresh_derived();
                     }
@@ -547,7 +567,11 @@ impl App {
             }
             Message::CloseRequested(id) => {
                 self.window_id = Some(id);
-                self.hide_window()
+                if platform::tray_available() {
+                    self.hide_window()
+                } else {
+                    iced::exit()
+                }
             }
             Message::WindowFound(id) => {
                 self.window_id = id;
@@ -624,13 +648,22 @@ impl App {
             }
             Message::LhmSetup => {
                 if !self.lhm_busy {
-                    let installing = !self.lhm_installed;
+                    #[cfg(windows)]
+            let installing = !self.lhm_installed;
                     self.lhm_busy = true;
                     self.lhm_error = false;
-                    self.lhm_msg = format!(
-                        "{} setujui prompt admin.",
-                        if installing { "Memasang LHM…" } else { "Menyiapkan LHM…" }
-                    );
+                    #[cfg(windows)]
+                    {
+                        self.lhm_msg = format!(
+                            "{} setujui prompt admin.",
+                            if installing { "Memasang LHM…" } else { "Menyiapkan LHM…" }
+                        );
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        self.lhm_msg =
+                            "Mengatur izin sensor… setujui prompt admin.".to_string();
+                    }
                     spawn_lhm_setup(self.tx.clone());
                 }
                 Task::none()
@@ -700,9 +733,23 @@ impl App {
                 calc::format_number(self.config.manual_w, 0)
             )
         } else if self.lhm_live {
-            "LIVE · SENSOR (LHM)".to_string()
+            #[cfg(windows)]
+            {
+                "LIVE · SENSOR (LHM)".to_string()
+            }
+            #[cfg(not(windows))]
+            {
+                "LIVE · SENSOR CPU".to_string()
+            }
         } else {
-            "ESTIMASI · LHM TIDAK TERDETEKSI".to_string()
+            #[cfg(windows)]
+            {
+                "ESTIMASI · LHM TIDAK TERDETEKSI".to_string()
+            }
+            #[cfg(not(windows))]
+            {
+                "ESTIMASI · SENSOR TIDAK TERBACA".to_string()
+            }
         }
     }
 
@@ -774,7 +821,11 @@ impl App {
     fn view_footer(&self) -> Element<'_, Message> {
         container(
             row![
-                text("DATA LOKAL · %APPDATA%\\pc-power-monitor")
+                text(if cfg!(windows) {
+                    "DATA LOKAL · %APPDATA%\\pc-power-monitor"
+                } else {
+                    "DATA LOKAL · ~/.local/share/pc-power-monitor"
+                })
                     .size(10)
                     .font(theme::mono())
                     .color(theme::MUTED2),
@@ -860,7 +911,9 @@ impl App {
 
         let show_warn = !manual && !self.lhm_live;
         let warn: Option<Element<'_, Message>> = if show_warn {
+            #[cfg(windows)]
             let installing = !self.lhm_installed;
+            #[cfg(windows)]
             let btn_label = if self.lhm_busy {
                 if installing { "MEMASANG…" } else { "MENYIAPKAN…" }
             } else if self.lhm_installed {
@@ -868,15 +921,29 @@ impl App {
             } else {
                 "PASANG LHM"
             };
+            #[cfg(not(windows))]
+            let btn_label = if self.lhm_busy {
+                "MENGATUR…"
+            } else {
+                "IZINKAN SENSOR"
+            };
             let msg = if self.lhm_busy || self.lhm_error {
                 self.lhm_msg.clone()
+            } else if cfg!(not(windows)) && !self.lhm_installed {
+                "Sensor daya CPU tidak ditemukan — watt CPU estimasi beban × TDP.".to_string()
             } else {
                 "Watt CPU masih estimasi beban × TDP.".to_string()
             };
-            let btn = button(text(btn_label).size(10).font(theme::mono()))
-                .padding([5, 8])
-                .style(theme::btn_red)
-                .on_press_maybe((!self.lhm_busy).then_some(Message::LhmSetup));
+            let show_btn = cfg!(windows) || self.lhm_installed;
+            let btn: Element<'_, Message> = if show_btn {
+                button(text(btn_label).size(10).font(theme::mono()))
+                    .padding([5, 8])
+                    .style(theme::btn_red)
+                    .on_press_maybe((!self.lhm_busy).then_some(Message::LhmSetup))
+                    .into()
+            } else {
+                Space::new().width(0).into()
+            };
             Some(
                 container(
                     container(
@@ -940,13 +1007,16 @@ impl App {
         let cpu_label = if manual {
             "CPU"
         } else if self.lhm_live {
-            "CPU (LHM)"
+            if cfg!(windows) { "CPU (LHM)" } else { "CPU (sensor)" }
         } else {
             "CPU (estimasi)"
         };
         let lines = column![
             Self::receipt_line(cpu_label.to_string(), breakdown_val(cpu)),
-            Self::receipt_line("GPU (nvidia-smi)".to_string(), breakdown_val(gpu)),
+            Self::receipt_line(
+                if cfg!(windows) { "GPU (nvidia-smi)" } else { "GPU" }.to_string(),
+                breakdown_val(gpu),
+            ),
             Self::receipt_line(
                 "Baseline komponen".to_string(),
                 breakdown_val(Some(self.config.baseline_w))
@@ -1410,7 +1480,11 @@ impl App {
                     .font(theme::mono())
                     .color(theme::MUTED2)
                     .width(Length::Fill),
-                text("TDP CPU (W) — batas daya CPU. Hanya dipakai saat LHM mati untuk estimasi: CPU ≈ beban CPU × TDP. Saat LHM live, watt CPU diambil dari sensor CPU Package Power dan TDP diabaikan.")
+                text(if cfg!(windows) {
+                    "TDP CPU (W) — batas daya CPU. Hanya dipakai saat LHM mati untuk estimasi: CPU ≈ beban CPU × TDP. Saat LHM live, watt CPU diambil dari sensor CPU Package Power dan TDP diabaikan."
+                } else {
+                    "TDP CPU (W) — batas daya CPU. Hanya dipakai saat sensor CPU tidak terbaca untuk estimasi: CPU ≈ beban CPU × TDP. Saat sensor live (RAPL/hwmon), watt CPU diambil dari sensor dan TDP diabaikan."
+                })
                     .size(10)
                     .font(theme::mono())
                     .color(theme::MUTED2)
@@ -1444,7 +1518,11 @@ impl App {
                 .on_input_maybe(manual_mode.then_some(|v: String| Message::Field(Field::Manual, v))),
         );
         let autostart = checkbox(self.autostart)
-            .label("Jalankan otomatis saat Windows nyala (mulai tersembunyi di tray)")
+            .label(if cfg!(windows) {
+                "Jalankan otomatis saat Windows nyala (mulai tersembunyi di tray)"
+            } else {
+                "Jalankan otomatis saat login (mulai tersembunyi di tray)"
+            })
             .on_toggle(Message::ToggleAutostart)
             .size(16)
             .text_size(12)
