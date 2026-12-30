@@ -220,6 +220,39 @@ fn save_config(dir: &Path, cfg: &Config) -> Result<(), String> {
     fs::write(dir.join("config.json"), text).map_err(|e| e.to_string())
 }
 
+const LHM_CONFIG_KEYS: [(&str, &str); 15] = [
+    ("runWebServerMenuItem", "true"), ("updateIntervalMenuItem", "3"),
+    ("minTrayMenuItem", "true"), ("minCloseMenuItem", "true"), ("startMinMenuItem", "true"),
+    ("cpuMenuItem", "true"), ("mainboardMenuItem", "false"), ("ramMenuItem", "false"),
+    ("gpuMenuItem", "false"), ("hddMenuItem", "false"), ("nicMenuItem", "false"),
+    ("psuMenuItem", "false"), ("batteryMenuItem", "false"), ("fanControllerMenuItem", "false"),
+    ("powerMonitorMenuItem", "false"),
+];
+
+fn apply_lhm_config(existing: &str) -> String {
+    if !existing.contains("<appSettings>") {
+        let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration>\n  <appSettings>\n");
+        for (k, v) in LHM_CONFIG_KEYS { out.push_str(&format!("    <add key=\"{k}\" value=\"{v}\" />\n")); }
+        out.push_str("  </appSettings>\n</configuration>\n");
+        return out;
+    }
+    let mut lines: Vec<String> = existing.lines().map(|l| l.trim_end_matches('\r').to_string()).collect();
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for (k, v) in LHM_CONFIG_KEYS {
+        let needle = format!("key=\"{k}\"");
+        if let Some(i) = lines.iter().position(|l| l.contains(&needle)) {
+            lines[i] = format!("    <add key=\"{k}\" value=\"{v}\" />");
+        } else { missing.push((k, v)); }
+    }
+    if !missing.is_empty() {
+        if let Some(i) = lines.iter().position(|l| l.contains("</appSettings>")) {
+            let insert: Vec<String> = missing.iter().map(|(k, v)| format!("    <add key=\"{k}\" value=\"{v}\" />")).collect();
+            lines.splice(i..i, insert);
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
 fn read_samples(dir: &Path) -> Vec<Sample> {
     let Ok(text) = fs::read_to_string(dir.join("history.jsonl")) else { return Vec::new() };
     text.lines().filter_map(|line| serde_json::from_str::<Sample>(line).ok()).collect()
@@ -662,5 +695,33 @@ mod tests {
         assert_eq!(samples.len(), 1);
         assert_eq!(read_samples(&dir).len(), 1);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_lhm_config_fresh_creates_minimal_xml() {
+        let out = apply_lhm_config("");
+        for (k, v) in [
+            ("runWebServerMenuItem", "true"), ("updateIntervalMenuItem", "3"),
+            ("minTrayMenuItem", "true"), ("minCloseMenuItem", "true"), ("startMinMenuItem", "true"),
+            ("cpuMenuItem", "true"), ("mainboardMenuItem", "false"), ("ramMenuItem", "false"),
+            ("gpuMenuItem", "false"), ("hddMenuItem", "false"), ("nicMenuItem", "false"),
+            ("psuMenuItem", "false"), ("batteryMenuItem", "false"), ("fanControllerMenuItem", "false"),
+            ("powerMonitorMenuItem", "false"),
+        ] {
+            assert!(out.contains(&format!("<add key=\"{k}\" value=\"{v}\" />")), "missing {k}={v}");
+        }
+        assert!(out.contains("<configuration>") && out.contains("</appSettings>"));
+    }
+
+    #[test]
+    fn apply_lhm_config_preserves_other_keys_and_updates_existing() {
+        let existing = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration>\n  <appSettings>\n    <add key=\"/intelcpu/0/load/0/plot\" value=\"false\" />\n    <add key=\"runWebServerMenuItem\" value=\"false\" />\n    <add key=\"updateIntervalMenuItem\" value=\"1\" />\n  </appSettings>\n</configuration>\n";
+        let out = apply_lhm_config(existing);
+        assert!(out.contains("<add key=\"/intelcpu/0/load/0/plot\" value=\"false\" />"));
+        assert!(out.contains("<add key=\"runWebServerMenuItem\" value=\"true\" />"));
+        assert!(out.contains("<add key=\"updateIntervalMenuItem\" value=\"3\" />"));
+        assert!(!out.contains("<add key=\"runWebServerMenuItem\" value=\"false\" />"));
+        assert_eq!(out.matches("</appSettings>").count(), 1);
+        assert!(out.contains("<add key=\"cpuMenuItem\" value=\"true\" />"));
     }
 }
