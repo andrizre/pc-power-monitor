@@ -6,6 +6,14 @@ Aplikasi desktop Windows **Rust native (iced)** untuk memantau konsumsi daya PC 
 
 Unduh exe portable terbaru di [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest) (`PC-Power-Monitor-0.5.2.exe`, ~8,1 MB).
 
+## Tampilan
+
+![Tab Pantau](docs/images/monitor.png)
+
+| Riwayat | Pengaturan |
+|---|---|
+| ![Tab Riwayat](docs/images/history.png) | ![Tab Pengaturan](docs/images/settings.png) |
+
 ## Fitur
 
 - Daya realtime tiap 2 detik: CPU package power (LibreHardwareMonitor), GPU power (`nvidia-smi`), baseline komponen lain.
