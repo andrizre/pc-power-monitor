@@ -1,97 +1,262 @@
+<div align="center">
+
 # PC Power Monitor
+
+**Pantau daya PC secara realtime dan perkirakan biaya listriknya dalam Rupiah.**
 
 [![Release](https://img.shields.io/github/v/release/mharits197/pc-power-monitor)](https://github.com/mharits197/pc-power-monitor/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)](#persyaratan)
+[![Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20iced-orange)](https://github.com/iced-rs/iced)
 
-Aplikasi desktop Windows untuk memantau konsumsi daya PC secara realtime dan memperkirakan biaya listriknya. Dibangun dengan Rust native (iced): satu binary portable, tanpa installer, tanpa WebView2.
-
-## Tampilan
+[Download](https://github.com/mharits197/pc-power-monitor/releases/latest) ·
+[Panduan LHM](docs/lhm-setup.md) ·
+[Changelog](CHANGELOG.md) ·
+[Laporkan bug](https://github.com/mharits197/pc-power-monitor/issues)
 
 ![Tab Pantau](docs/images/monitor.png)
+
+</div>
+
+PC Power Monitor adalah aplikasi desktop Windows yang ditulis dengan Rust native (iced). Aplikasi membaca daya CPU dan GPU, menambahkan perkiraan daya komponen lain, lalu mengubahnya menjadi kWh dan Rupiah berdasarkan tarif PLN. Satu file `.exe` portable, tanpa installer, tanpa WebView2, dan seluruh data tersimpan lokal.
+
+## Daftar isi
+
+- [Fitur](#fitur)
+- [Mulai cepat](#mulai-cepat)
+- [Persyaratan](#persyaratan)
+- [Cara kerja](#cara-kerja)
+- [Keputusan teknis](#keputusan-teknis)
+- [Akurasi dan batasan](#akurasi-dan-batasan)
+- [Konfigurasi](#konfigurasi)
+- [Data, privasi, dan izin](#data-privasi-dan-izin)
+- [Performa](#performa)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
+- [Development](#development)
+- [Kontribusi](#kontribusi)
+- [Lisensi](#lisensi)
+
+## Fitur
+
+| Fitur | Keterangan |
+|---|---|
+| **Monitoring realtime** | Sampel setiap 2 detik dengan rincian CPU, GPU, dan baseline komponen lain |
+| **Estimasi biaya** | Proyeksi Rp/jam dan Rp/hari, serta kWh dan Rp untuk hari ini dan bulan ini |
+| **Grafik** | 24 jam (rata-rata per menit) dan 7 hari (rata-rata per jam), dengan tooltip, garis rata-rata, dan jeda saat tidak ada data |
+| **Riwayat harian** | kWh, biaya, rata-rata, dan puncak per hari, disimpan 90 hari |
+| **Preset tarif PLN** | 450 VA subsidi, 900 VA subsidi, 900 VA RTM, 1300–2200 VA, 3500 VA+, atau tarif kustom |
+| **Setup sensor sekali klik** | Memasang dan menyalakan LibreHardwareMonitor langsung dari aplikasi |
+| **Tray dan autostart** | Berjalan di background, watt live di tooltip, single instance |
+| **Cek update** | Memberi tahu jika ada rilis baru di GitHub (unduhan tetap manual) |
 
 | Riwayat | Pengaturan |
 |---|---|
 | ![Tab Riwayat](docs/images/history.png) | ![Tab Pengaturan](docs/images/settings.png) |
 
-## Download
+## Mulai cepat
 
-Unduh exe portable terbaru di halaman [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest) (`PC-Power-Monitor-<versi>.exe`, sekitar 8 MB). Tidak memerlukan instalasi; cukup jalankan file tersebut.
-
-## Fitur
-
-- **Daya realtime setiap 2 detik** — CPU package power (LibreHardwareMonitor), GPU power (`nvidia-smi`), dan baseline komponen lain.
-- **Grafik daya** — 24 jam (bucket per menit) dan 7 hari (rata-rata per jam), garis putus saat aplikasi berhenti atau PC sleep, hover crosshair dengan tooltip, serta garis rata-rata.
-- **Ringkasan biaya** — kWh dan Rp hari ini, kWh dan Rp bulan ini, rata-rata, puncak, dan terendah.
-- **History harian** — retensi 90 hari, dapat di-reset dari aplikasi.
-- **Pengaturan** — tarif PLN (preset 450/900/1300–2200/3500 VA), baseline komponen, TDP CPU (deteksi otomatis dari nama prosesor dengan opsi override manual), dan sumber daya Auto/Manual.
-- **Pemasangan LHM sekali klik** — jika LibreHardwareMonitor belum aktif, tombol **Pasang LHM / Nyalakan LHM** di aplikasi akan mengunduh, mengonfigurasi mode CPU-only beserta web server, mendaftarkan autostart elevated, lalu menjalankannya. Cukup setujui izin administrator satu kali; status berubah menjadi `Live · Sensor (LHM)` tanpa restart.
-- **Pemeriksaan update** — otomatis saat aplikasi dimulai melalui GitHub Releases API, tombol **CEK UPDATE** di Pengaturan, dan badge di top bar jika tersedia versi baru.
-- **Tray dan autostart** — klik kiri tray untuk menampilkan/menyembunyikan jendela, tooltip menampilkan watt live, menu Tampilkan/Keluar; opsi mulai otomatis saat Windows dinyalakan (tersembunyi di tray); single instance.
+1. Unduh `PC-Power-Monitor-<versi>.exe` dari [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest).
+2. Simpan di folder permanen, lalu jalankan. Tidak perlu instalasi.
+3. Jika status menampilkan `ESTIMASI · LHM TIDAK TERDETEKSI`, klik **PASANG LHM** atau **NYALAKAN LHM**, lalu setujui prompt administrator.
+4. Buka tab **Pengaturan**, pilih golongan tarif PLN, lalu klik **SIMPAN**.
 
 ## Persyaratan
 
-- Windows 10/11 x64.
-- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) berjalan sebagai administrator dengan **Options → Remote Web Server → Run** (port 8085) untuk membaca CPU package power. Tanpa ini, watt CPU diestimasi dari beban × TDP. Cara termudah: klik tombol **Pasang LHM / Nyalakan LHM** di aplikasi (memerlukan internet saat pemasangan dan izin administrator satu kali). Panduan manual bergambar tersedia di [docs/lhm-setup.md](docs/lhm-setup.md).
-- GPU NVIDIA dengan `nvidia-smi` di PATH untuk daya GPU aktual (tanpa itu GPU dihitung 0).
+| Komponen | Status | Kegunaan |
+|---|---|---|
+| Windows 10/11 x64 | Wajib | Sistem operasi yang didukung |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM) | Disarankan | Daya CPU dari sensor. Perlu hak administrator dan web server di port `8085` |
+| GPU NVIDIA dengan `nvidia-smi` di `PATH` | Opsional | Daya GPU. Tanpa ini, GPU dihitung 0 W |
+| Koneksi internet | Opsional | Pemasangan LHM dan cek update |
 
-## Penggunaan
+Pemasangan LHM secara manual dijelaskan di [docs/lhm-setup.md](docs/lhm-setup.md).
 
-1. Jalankan `PC-Power-Monitor-<versi>.exe`.
-2. Jika status masih `Estimasi · LHM tidak terdeteksi`, klik **Pasang LHM** (belum terpasang) atau **Nyalakan LHM** (sudah ada) di kotak peringatan struk, lalu setujui prompt administrator Windows. LHM dipasang di `C:\Tools\LibreHardwareMonitor` dan otomatis berjalan setiap login.
-3. Atur tarif PLN, baseline, dan sumber daya di tab **Pengaturan** bila diperlukan.
+## Cara kerja
 
-## Cara perhitungan
+```mermaid
+flowchart LR
+    LHM["LibreHardwareMonitor<br/>127.0.0.1:8085"] -->|daya CPU| S[Sampler 2 detik]
+    EST["Beban CPU × TDP<br/>(fallback)"] -.->|jika LHM mati| S
+    NV["nvidia-smi"] -->|daya GPU| S
+    CFG["config.json"] -->|baseline, TDP, sumber| S
+    S --> H[("history.jsonl")]
+    H --> C[Kalkulasi kWh dan biaya]
+    C --> UI["UI iced"]
+    S --> T[Tooltip tray]
+```
 
-- Daya total = `cpuW + gpuW + baselineW` (atau watt manual).
-- Energi tiap sampel: `w × dt / 3.6e9` kWh (`dt` = selisih waktu aktual ke sampel sebelumnya; jeda lebih dari 10 detik dihitung 0).
-- Biaya = total kWh × tarif.
-- `Rp/jam` dan `Rp/hari` di layar adalah proyeksi dari daya saat ini, bukan tagihan aktual.
+### Rumus
 
-**Baseline komponen (W)** adalah daya komponen yang tidak diukur sensor: motherboard, RAM, SSD/HDD, fan, dan kerugian PSU. Nilai default 50 W. Jika tersedia watt meter stopkontak, kalibrasi saat idle: `baseline = watt dinding − CPU − GPU`.
+| Nilai | Perhitungan |
+|---|---|
+| Daya total (mode Auto) | `CPU + GPU + baseline` |
+| Daya total (mode Manual) | Watt tetap yang diisi pengguna |
+| Daya CPU tanpa LHM | `beban CPU × TDP` |
+| Energi per sampel (kWh) | `watt × Δt_ms / 3.600.000.000` |
+| Biaya | `total kWh × tarif` |
+| Proyeksi per jam / per hari | `watt saat ini / 1000 × tarif`, lalu `× 24` untuk per hari |
 
-**TDP CPU (W)** adalah batas daya CPU. Nilai ini hanya dipakai saat LHM tidak aktif untuk estimasi `CPU ≈ beban CPU × TDP`. Saat LHM aktif, watt CPU diambil dari sensor CPU Package Power dan TDP diabaikan. TDP dideteksi otomatis dari nama prosesor; nonaktifkan checkbox di Pengaturan untuk mengisi secara manual.
+`Δt` adalah selisih waktu aktual antar sampel. Jeda lebih dari 10 detik (aplikasi ditutup atau PC sleep) tidak dihitung.
 
-## Data
+## Keputusan teknis
 
-Disimpan di `%APPDATA%\pc-power-monitor\`:
+- **Rust native dengan iced** — satu binary, tanpa runtime web atau WebView2. Render grafik memakai canvas iced.
+- **Sampling di worker thread terpisah** — UI tetap responsif; data dikirim lewat channel `mpsc`.
+- **Downsampling grafik** — data 24 jam diagregasi menjadi 1440 bucket per menit dan 7 hari menjadi 168 bucket per jam, sehingga jumlah titik yang digambar konstan berapa pun panjang history.
+- **Penyimpanan append-only** — sampel ditulis ke `history.jsonl`; retensi 90 hari dipangkas saat aplikasi dimuat.
+- **Tanpa telemetri** — tidak ada data pemakaian yang dikirim keluar; satu-satunya koneksi eksternal adalah cek rilis GitHub dan unduhan LHM.
 
-- `history.jsonl` — satu baris `{t, w, cpu, gpu}` per sampel 2 detik.
-- `config.json` — tarif, baseline, TDP, sumber, dan watt manual.
+## Akurasi dan batasan
 
-Aplikasi tidak menyimpan data di luar folder tersebut dan tidak mengirim data ke pihak mana pun.
+> [!IMPORTANT]
+> Angka yang ditampilkan adalah **estimasi**, bukan pengukuran daya di stopkontak dan bukan tagihan PLN. Untuk angka aktual, gunakan watt meter atau smart plug.
 
-## Penggunaan resource
+- Baseline mewakili motherboard, RAM, storage, fan, dan rugi PSU. Nilainya tetap dan tidak mengikuti beban.
+- Tanpa LHM, daya CPU dihitung dari beban dan TDP sehingga bisa berbeda cukup jauh dari kondisi nyata.
+- GPU AMD dan Intel belum dibaca. Pada sistem multi-GPU NVIDIA, hanya GPU pertama yang dihitung.
+- Monitor dan perangkat eksternal tidak termasuk, kecuali dimasukkan ke baseline.
+- Proyeksi Rp/hari mengasumsikan daya saat ini bertahan 24 jam.
+- Preset tarif tertanam di aplikasi. Cocokkan dengan tarif PLN yang berlaku.
 
-Diukur pada i5-10400F (12 thread), 24 GB RAM, Windows 11, aplikasi berjalan di background (sampel 2 detik, sumber `Sensor (LHM)`):
+**Kalibrasi baseline** (jika punya watt meter), lakukan saat PC idle:
 
-| CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) | Exe |
-|---:|---:|---:|---:|---:|
-| 0,25% | 2,97% | ~234 MB | ~154 MB | ~8,1 MB |
+```text
+baseline = watt di stopkontak − watt CPU − watt GPU
+```
 
-- Saat jendela disembunyikan ke tray: CPU ~0,16% total.
-- LHM lebih berat daripada aplikasi ini jika membaca semua sensor; untuk menghemat resource, batasi ke CPU Package (lihat [docs/lhm-setup.md](docs/lhm-setup.md) langkah 7).
-- Disk: `history.jsonl` ~51 byte/sampel → ~2,1 MB/hari (sampel 2 detik nonstop) → maksimal ~190 MB setelah retensi 90 hari.
+## Konfigurasi
 
-## Batasan
+| Pengaturan | Default | Rentang | Keterangan |
+|---|---|---|---|
+| Tarif (Rp/kWh) | `1444,7` | > 0 | Preset PLN atau nilai kustom |
+| Baseline komponen (W) | `50` | 0–1000 | Daya yang tidak terukur sensor |
+| TDP CPU (W) | Otomatis (`65` jika CPU tidak dikenali) | 1–500 | Hanya dipakai saat LHM tidak aktif |
+| Mode | Auto | Auto / Manual | Sensor dan estimasi, atau watt tetap |
+| Watt manual (W) | `200` | 0–5000 | Hanya untuk mode Manual |
+| Autostart | Nonaktif | – | Mulai tersembunyi di tray saat login |
 
-- Angka CPU dan komponen merupakan estimasi, kecuali CPU Package dari LHM. Untuk akurasi sesuai daya dinding, diperlukan smart plug atau watt meter stopkontak (mis. Shelly Plus Plug S).
-- Waktu saat aplikasi tidak berjalan atau PC sleep tidak dihitung.
+## Data, privasi, dan izin
+
+Data disimpan di `%APPDATA%\pc-power-monitor\`:
+
+| File | Isi |
+|---|---|
+| `config.json` | Pengaturan pengguna |
+| `history.jsonl` | Satu sampel per baris: `{t, w, cpu, gpu}` |
+
+Data pemakaian tidak diunggah. Koneksi jaringan yang dilakukan:
+
+| Tujuan | Kapan |
+|---|---|
+| `127.0.0.1:8085` (lokal) | Membaca sensor LHM |
+| `api.github.com` | Saat aplikasi dimulai dan saat klik **CEK UPDATE** |
+| `github.com` | Mengunduh LHM saat pemasangan |
+
+### Yang dilakukan tombol Pasang / Nyalakan LHM
+
+Proses ini berjalan sebagai administrator ([`src/lhm-setup.ps1`](src/lhm-setup.ps1)):
+
+1. Mengunduh LHM v0.9.6 ke `C:\Tools\LibreHardwareMonitor` jika belum ada.
+2. Mendaftarkan scheduled task `LibreHardwareMonitor` yang berjalan dengan hak tertinggi saat login.
+3. Jika sensor belum terbaca, menghentikan LHM, mengatur ulang konfigurasinya (web server aktif, hanya sensor CPU), lalu menjalankannya kembali.
+
+> [!NOTE]
+> Jika Anda memakai LHM untuk memantau sensor lain, lakukan setup [secara manual](docs/lhm-setup.md) agar konfigurasi Anda tidak berubah.
+
+## Performa
+
+Diukur pada i5-10400F (12 thread), RAM 24 GB, Windows 11, sumber sensor LHM, aplikasi di background:
+
+| Metrik | Nilai |
+|---|---|
+| CPU | ~0,25% total (~0,16% saat di tray) |
+| RAM | ~154 MB working set, ~234 MB private |
+| Ukuran exe | ~8,1 MB |
+| Disk | ~2,1 MB/hari jika aktif nonstop, maksimal ~190 MB |
+
+Angka di atas belum termasuk proses LHM. Cara meringankan LHM ada di [panduan langkah 7](docs/lhm-setup.md).
+
+## Troubleshooting
+
+| Gejala | Solusi |
+|---|---|
+| Status tetap `ESTIMASI` | Pastikan LHM berjalan sebagai administrator, lalu buka `http://127.0.0.1:8085/data.json` dan cari `CPU Package` |
+| `CPU Package` tidak muncul | Pastikan LHM dijalankan sebagai administrator, lalu restart LHM |
+| GPU menampilkan `0 W` | Jalankan `nvidia-smi` di terminal untuk memastikan perintahnya tersedia |
+| Jendela hilang setelah ditutup | Aplikasi masih berjalan di tray. Klik ikonnya, atau pilih **Keluar** untuk menutup |
+| Autostart tidak jalan setelah exe dipindah | Matikan lalu aktifkan kembali autostart di Pengaturan |
+
+## Uninstall
+
+1. Matikan autostart di **Pengaturan**.
+2. Pilih **Keluar** dari menu tray, lalu hapus file `.exe`.
+3. Opsional, hapus data: `%APPDATA%\pc-power-monitor\`.
+4. Jika LHM dipasang lewat aplikasi dan tidak dipakai lagi, tutup LHM, jalankan perintah berikut di terminal administrator, lalu hapus `C:\Tools\LibreHardwareMonitor`:
+
+```powershell
+schtasks /Delete /TN LibreHardwareMonitor /F
+```
 
 ## Development
 
+**Prasyarat:** Windows, [Rust stable](https://rustup.rs/) (edition 2021), dan MSVC Build Tools.
+
 ```bash
-cargo test                # test unit (calc, store, sensors, lhm, update)
-cargo build               # debug: target/debug/pc-power-monitor.exe
-cargo build --release     # exe portable: target/release/pc-power-monitor.exe
+git clone https://github.com/mharits197/pc-power-monitor.git
+cd pc-power-monitor
+
+cargo run                 # jalankan versi debug
+cargo test                # unit test
+cargo build --release     # target/release/pc-power-monitor.exe
 ```
 
-Struktur: `src/app.rs` (state, view, update), `src/ui/theme.rs` (token warna/font), `src/ui/chart.rs` (grafik canvas), `src/ui/mod.rs` (scallop, garis putus, dotted leader), `src/calc.rs`, `src/store.rs`, `src/sensors.rs`, `src/lhm.rs`, `src/update.rs`, `src/platform.rs`. Token desain tersedia di [DESIGN.md](DESIGN.md).
+### Struktur project
 
-## Kontribusi dan laporan
+```text
+src/
+├── main.rs          # entry point, window, single instance
+├── app.rs           # state UI, update, view, worker thread
+├── state.rs         # state inti: config dan sampel
+├── sensors.rs       # LHM, nvidia-smi, beban CPU, deteksi TDP
+├── calc.rs          # kWh, biaya, agregasi, format angka
+├── store.rs         # persistensi JSON/JSONL, retensi
+├── lhm.rs           # instalasi dan konfigurasi LHM
+├── lhm-setup.ps1    # script setup dengan hak administrator
+├── platform.rs      # tray, autostart, integrasi Windows
+├── update.rs        # cek rilis GitHub
+└── ui/              # tema, grafik canvas, elemen dekoratif
+```
 
-Issue dan pull request terbuka untuk siapa saja melalui [halaman Issues](https://github.com/mharits197/pc-power-monitor/issues). Saat melaporkan bug, sertakan versi Windows, CPU/GPU, serta langkah-langkah yang menyebabkan masalah muncul. Usulan fitur dan masukan lain dapat disampaikan melalui Issues yang sama.
+Token desain antarmuka didokumentasikan di [DESIGN.md](DESIGN.md).
+
+### Rilis
+
+Push tag `v*` memicu [workflow Release](.github/workflows/release.yml): memeriksa kecocokan tag dengan versi di `Cargo.toml`, menjalankan test, membangun exe, lalu membuat GitHub Release. Tag dengan akhiran (mis. `v1.0.0-beta.1`) ditandai sebagai pre-release.
+
+```bash
+# setelah menaikkan versi di Cargo.toml dan memperbarui CHANGELOG.md
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+## Kontribusi
+
+Issue dan pull request terbuka untuk siapa saja.
+
+1. Untuk perubahan besar, buka [issue](https://github.com/mharits197/pc-power-monitor/issues) lebih dulu.
+2. Fork, lalu buat branch dari `master`.
+3. Pastikan `cargo test` lulus.
+4. Buka pull request dengan penjelasan perubahan. Sertakan screenshot jika mengubah UI.
+
+Saat melaporkan bug, sertakan versi aplikasi, versi Windows, CPU/GPU, status yang tampil, dan langkah-langkah yang menyebabkan masalah muncul.
+
+## Kredit
+
+- [iced](https://github.com/iced-rs/iced) untuk GUI
+- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) untuk pembacaan sensor
+- Font [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed) dan [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) (SIL Open Font License)
 
 ## Lisensi
 
-MIT — lihat [LICENSE](LICENSE).
+Dirilis di bawah [MIT License](LICENSE).
