@@ -48,7 +48,7 @@ PC Power Monitor adalah aplikasi desktop Windows yang ditulis dengan Rust native
 | **Preset tarif PLN** | 450 VA subsidi, 900 VA subsidi, 900 VA RTM, 1300–2200 VA, 3500 VA+, atau tarif kustom |
 | **Setup sensor sekali klik** | Memasang dan menyalakan LibreHardwareMonitor langsung dari aplikasi |
 | **Tray dan autostart** | Berjalan di background, watt live di tooltip, single instance |
-| **Cek update** | Memberi tahu jika ada rilis baru di GitHub (unduhan tetap manual) |
+| **Update otomatis** | Cek otomatis saat start; tombol **PASANG UPDATE** mengunduh exe baru, mengganti file, lalu menjalankan ulang aplikasi |
 
 | Riwayat | Pengaturan |
 |---|---|
@@ -228,14 +228,14 @@ git push origin vX.Y.Z
 
 ## Kontribusi
 
-Issue dan pull request terbuka untuk siapa saja.
+Issue dan pull request terbuka untuk siapa saja. Panduan lengkap pelaporan bug, usulan fitur, alur pull request, dan proses rilis tersedia di [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Ringkasan:
 
 1. Untuk perubahan besar, buka [issue](https://github.com/mharits197/pc-power-monitor/issues) lebih dulu.
 2. Fork, lalu buat branch dari `master`.
 3. Pastikan `cargo test` lulus.
 4. Buka pull request dengan penjelasan perubahan. Sertakan screenshot jika mengubah UI.
-
-Saat melaporkan bug, sertakan versi aplikasi, versi Windows, CPU/GPU, status yang tampil, dan langkah-langkah yang menyebabkan masalah muncul.
 
 ## Kredit
 

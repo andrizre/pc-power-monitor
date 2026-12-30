@@ -15,7 +15,22 @@ use std::sync::{mpsc, Arc, Mutex};
 use iced::{window, Size};
 
 fn main() -> iced::Result {
-    let autostart_arg = std::env::args().any(|a| a == "--autostart");
+    let mut autostart_arg = false;
+    let mut wait_pid: Option<u32> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--autostart" => autostart_arg = true,
+            "--wait-pid" => wait_pid = args.next().and_then(|v| v.parse().ok()),
+            _ => {}
+        }
+    }
+    if let Some(pid) = wait_pid {
+        platform::wait_for_pid(pid);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        update::cleanup_old(&exe);
+    }
     let _instance = match single_instance::SingleInstance::new("pc-power-monitor") {
         Ok(i) if i.is_single() => Some(i),
         Ok(_) => {

@@ -4,6 +4,12 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.6.0] - 2026-12-31
+
+### Added
+- Update otomatis: tombol **PASANG UPDATE** di banner Pengaturan dan badge top bar mengunduh exe rilis baru, memverifikasi ukuran dan format PE, mengganti exe lama (`.old`), lalu menjalankan ulang aplikasi.
+- `CONTRIBUTING.md`: panduan pelaporan bug, usulan fitur, development, alur pull request, dan rilis.
+
 ## [0.5.3] - 2026-12-31
 
 ### Fixed

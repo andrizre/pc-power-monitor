@@ -97,7 +97,8 @@ impl fmt::Display for SourceMode {
 pub enum WorkerEvent {
     Sample { sample: Sample, lhm: bool },
     LhmDone(Result<(), String>),
-    UpdateDone(Result<Option<(String, String)>, String>),
+    UpdateDone(Result<Option<crate::update::Release>, String>),
+    UpdateDownloaded(Result<std::path::PathBuf, String>),
 }
 
 #[derive(Clone)]
@@ -118,13 +119,15 @@ pub enum Message {
     ConfirmReset,
     LhmSetup,
     CheckUpdate,
+    InstallUpdate,
     OpenUrl(String),
 }
 
 enum UpdateState {
     Checking,
     UpToDate(String),
-    Available { version: String, url: String },
+    Available { release: crate::update::Release },
+    Downloading(String),
     Failed(String),
 }
 
@@ -240,6 +243,23 @@ pub fn spawn_worker(core: Shared, tx: mpsc::Sender<WorkerEvent>) {
     });
 }
 
+pub fn spawn_update_download(tx: mpsc::Sender<WorkerEvent>, release: crate::update::Release) {
+    thread::spawn(move || {
+        let res = (|| {
+            let url = release.asset_url.ok_or("Rilis tidak menyediakan file exe.")?;
+            let exe = std::env::current_exe().map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
+            let name = exe
+                .file_name()
+                .map(|n| format!("{}.new", n.to_string_lossy()))
+                .unwrap_or_else(|| "pc-power-monitor.exe.new".to_string());
+            let dest = exe.with_file_name(name);
+            crate::update::download(&url, &dest, release.asset_size)?;
+            Ok(dest)
+        })();
+        let _ = tx.send(WorkerEvent::UpdateDownloaded(res));
+    });
+}
+
 pub fn spawn_update_check(tx: mpsc::Sender<WorkerEvent>) {
     thread::spawn(move || {
         let res = crate::update::check_latest(VERSION);
@@ -298,6 +318,7 @@ pub struct App {
     reset_confirm: bool,
     update: UpdateState,
     now: i64,
+    should_exit: bool,
 }
 
 impl App {
@@ -342,6 +363,7 @@ impl App {
             autostart: platform::autostart_enabled(),
             reset_confirm: false,
             update: UpdateState::Checking,
+            should_exit: false,
             now,
         }
     }
@@ -411,10 +433,26 @@ impl App {
             }
             WorkerEvent::UpdateDone(res) => {
                 self.update = match res {
-                    Ok(Some((version, url))) => UpdateState::Available { version, url },
+                    Ok(Some(release)) => UpdateState::Available { release },
                     Ok(None) => UpdateState::UpToDate(VERSION.to_string()),
                     Err(e) => UpdateState::Failed(e),
                 };
+            }
+            WorkerEvent::UpdateDownloaded(res) => {
+                let result = res.and_then(|new| {
+                    let exe = std::env::current_exe().map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
+                    crate::update::apply_update(&exe, &new)
+                });
+                match result {
+                    Ok(exe) => {
+                        if platform::spawn_updated(&exe.to_string_lossy()) {
+                            self.should_exit = true;
+                        } else {
+                            self.update = UpdateState::Failed("Gagal menjalankan versi baru.".into());
+                        }
+                    }
+                    Err(e) => self.update = UpdateState::Failed(e),
+                }
             }
         }
     }
@@ -488,6 +526,9 @@ impl App {
                 };
                 for ev in events {
                     self.handle_worker_event(ev);
+                }
+                if self.should_exit {
+                    return iced::exit();
                 }
                 for action in platform::drain_tray_events() {
                     match action {
@@ -601,6 +642,21 @@ impl App {
                 }
                 Task::none()
             }
+            Message::InstallUpdate => {
+                let release = match &self.update {
+                    UpdateState::Available { release } => Some(release.clone()),
+                    _ => None,
+                };
+                if let Some(release) = release {
+                    if release.asset_url.is_some() {
+                        self.update = UpdateState::Downloading(release.version.clone());
+                        spawn_update_download(self.tx.clone(), release);
+                    } else {
+                        platform::open_url(&release.page_url);
+                    }
+                }
+                Task::none()
+            }
             Message::OpenUrl(url) => {
                 platform::open_url(&url);
                 Task::none()
@@ -679,13 +735,23 @@ impl App {
         .spacing(6);
 
         let mut right = Row::new().spacing(10).align_y(Vertical::Center);
-        if let UpdateState::Available { version, url } = &self.update {
-            right = right.push(
-                button(text(format!("UPDATE v{version}")).size(10).font(theme::mono()))
-                    .padding([6, 9])
-                    .style(theme::btn_update)
-                    .on_press(Message::OpenUrl(url.clone())),
-            );
+        match &self.update {
+            UpdateState::Available { release } => {
+                right = right.push(
+                    button(text(format!("UPDATE v{}", release.version)).size(10).font(theme::mono()))
+                        .padding([6, 9])
+                        .style(theme::btn_update)
+                        .on_press(Message::InstallUpdate),
+                );
+            }
+            UpdateState::Downloading(_) => {
+                right = right.push(
+                    container(text("MENGUNDUH UPDATE…").size(10).font(theme::mono()).color(theme::PAPER))
+                        .padding([6, 9])
+                        .style(theme::pill),
+                );
+            }
+            _ => {}
         }
         right = right.push(
             container(text(self.status_label()).size(11).font(theme::mono()).color(theme::PAPER))
@@ -1199,19 +1265,31 @@ impl App {
     fn view_settings(&self) -> Element<'_, Message> {
         let mut col = column![].spacing(14).max_width(900);
 
-        if let UpdateState::Available { version, url } = &self.update {
+        if let UpdateState::Available { release } = &self.update {
+            let mut actions = row![].spacing(8).align_y(Vertical::Center);
+            if release.asset_url.is_some() {
+                actions = actions.push(
+                    button(text("PASANG UPDATE").size(10).font(theme::mono()))
+                        .padding([6, 10])
+                        .style(theme::btn_red)
+                        .on_press(Message::InstallUpdate),
+                );
+            }
+            actions = actions.push(
+                button(text("HALAMAN RILIS").size(10).font(theme::mono()))
+                    .padding([6, 10])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::OpenUrl(release.page_url.clone())),
+            );
             col = col.push(
                 container(
                     row![
-                        text(format!("VERSI BARU TERSEDIA · v{version}"))
+                        text(format!("VERSI BARU TERSEDIA · v{}", release.version))
                             .size(12)
                             .font(theme::mono())
                             .color(theme::RED_DARK),
                         Space::new().width(Length::Fill),
-                        button(text("BUKA HALAMAN RILIS").size(10).font(theme::mono()))
-                            .padding([6, 10])
-                            .style(theme::btn_red)
-                            .on_press(Message::OpenUrl(url.clone())),
+                        actions,
                     ]
                     .align_y(Vertical::Center),
                 )
@@ -1412,10 +1490,11 @@ impl App {
         let (status_text, status_color) = match &self.update {
             UpdateState::Checking => ("Memeriksa update…".to_string(), theme::MUTED),
             UpdateState::UpToDate(v) => (format!("Sudah versi terbaru (v{v})."), theme::BLUE),
-            UpdateState::Available { version, .. } => (
-                format!("Versi baru tersedia: v{version}."),
+            UpdateState::Available { release } => (
+                format!("Versi baru tersedia: v{}.", release.version),
                 theme::RED,
             ),
+            UpdateState::Downloading(v) => (format!("Mengunduh versi v{v}…"), theme::BLUE),
             UpdateState::Failed(e) => (e.clone(), theme::RED),
         };
         let mut update_row = row![
@@ -1426,17 +1505,26 @@ impl App {
                 .padding([6, 12])
                 .style(theme::btn_ghost)
                 .on_press_maybe(
-                    (!matches!(self.update, UpdateState::Checking)).then_some(Message::CheckUpdate)
+                    (!matches!(self.update, UpdateState::Checking | UpdateState::Downloading(_)))
+                        .then_some(Message::CheckUpdate)
                 ),
         ]
         .spacing(10)
         .align_y(Vertical::Center);
-        if let UpdateState::Available { url, .. } = &self.update {
+        if let UpdateState::Available { release } = &self.update {
+            if release.asset_url.is_some() {
+                update_row = update_row.push(
+                    button(text("PASANG UPDATE").size(10).font(theme::mono()))
+                        .padding([6, 10])
+                        .style(theme::btn_red)
+                        .on_press(Message::InstallUpdate),
+                );
+            }
             update_row = update_row.push(
-                button(text("BUKA HALAMAN RILIS").size(10).font(theme::mono()))
+                button(text("HALAMAN RILIS").size(10).font(theme::mono()))
                     .padding([6, 10])
-                    .style(theme::btn_red)
-                    .on_press(Message::OpenUrl(url.clone())),
+                    .style(theme::btn_ghost)
+                    .on_press(Message::OpenUrl(release.page_url.clone())),
             );
         }
         col = col.push(card_section(

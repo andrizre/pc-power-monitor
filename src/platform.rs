@@ -196,6 +196,30 @@ pub fn reconcile_autostart() {
     }
 }
 
+/// Launch the newly installed exe after this process exits.
+pub fn spawn_updated(exe: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    Command::new(exe)
+        .arg("--wait-pid")
+        .arg(std::process::id().to_string())
+        .creation_flags(0x00000008) // DETACHED_PROCESS
+        .spawn()
+        .is_ok()
+}
+
+/// Wait until the given process id exits (used by the freshly updated instance).
+pub fn wait_for_pid(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
+    unsafe {
+        let h = OpenProcess(0x00100000, 0, pid);
+        if !h.is_null() {
+            WaitForSingleObject(h, 15000);
+            CloseHandle(h);
+        }
+    }
+}
+
 pub fn open_url(url: &str) {
     use std::os::windows::process::CommandExt;
     if !url.starts_with("https://") {
