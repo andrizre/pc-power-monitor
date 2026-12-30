@@ -49,8 +49,16 @@ Diukur 2026-12-30 di i5-10400F (12 thread), 24 GB RAM, Windows 11, app jalan di 
 
 | Proses | CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) |
 |---|---:|---:|---:|---:|
-| PC Power Monitor (5 proses Electron) | 0,05–0,08% | 0,6–1,1% | ~278 MB | ~913 MB |
-| LibreHardwareMonitor | 0,27–0,35% | 3–4% | ~203 MB | ~156 MB |
+| PC Power Monitor (5 proses Electron) | 0,05–0,2% | 0,6–2,3% | ~276 MB | ~920 MB |
+| LibreHardwareMonitor (default semua sensor, interval 1 detik) | 0,27–0,35% | 3–4% | ~203 MB | ~156 MB |
+| LibreHardwareMonitor (hanya CPU/RAM/GPU, interval 2 detik) | 0,10% | 1,25% | ~46 MB | ~112 MB |
+
+### Ringankan LibreHardwareMonitor
+
+Di menu **Options** LHM:
+- Matikan kategori yang tidak dipakai: Motherboard, Storage, Network, PSU, Battery, Fan Controller, Power Monitor. Sisakan **CPU, Memory, GPU**.
+- **Update Interval → 2 seconds** (default 1 detik; app sampel tiap 2 detik).
+- Efek terukur: RAM private 203 → 46 MB, CPU 3–4% → 1,25% (1 core), `data.json` 168 → 44 KB. `CPU Package` (watt & suhu), GPU, dan RAM tetap terbaca.
 
 - Working set dijumlah antar proses bisa dobel (memori bersama dihitung per proses); private bytes lebih dekat ke RAM nyata.
 - LHM lebih berat dari app-nya sendiri karena membaca semua sensor (CPU, GPU, disk, network) tiap ~1 detik. Kalau cuma butuh CPU Package, sensor lain bisa dimatikan di LHM.
