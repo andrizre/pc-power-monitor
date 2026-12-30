@@ -4,7 +4,7 @@ Aplikasi desktop Windows **Rust native (iced)** untuk memantau konsumsi daya PC 
 
 ## Download
 
-Unduh exe portable terbaru di [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest) (`PC-Power-Monitor-0.5.1.exe`, ~8,1 MB).
+Unduh exe portable terbaru di [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest) (`PC-Power-Monitor-0.5.2.exe`, ~8,1 MB).
 
 ## Fitur
 
@@ -25,7 +25,7 @@ Unduh exe portable terbaru di [Releases](https://github.com/mharits197/pc-power-
 
 ## Pakai
 
-Double-click `PC-Power-Monitor-0.5.1.exe` (portable, tidak perlu install). Kalau upgrade dari versi lama, keluar dulu dari app lama sebelum menjalankan v0.5.1.
+Double-click `PC-Power-Monitor-0.5.2.exe` (portable, tidak perlu install). Kalau upgrade dari versi lama, keluar dulu dari app lama sebelum menjalankan v0.5.2.
 
 Kalau status masih `Estimasi · LHM tidak terdeteksi`, klik tombol di kotak peringatan struk (`Pasang LHM` kalau belum terpasang, `Nyalakan LHM` kalau sudah ada) lalu setujui prompt admin Windows. LHM dipasang di `C:\Tools\LibreHardwareMonitor` dan otomatis jalan tiap login.
 
@@ -58,7 +58,7 @@ Diukur 2026-12-30 di i5-10400F (12 thread), 24 GB RAM, Windows 11, app jalan di 
 
 | Versi | CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) | Exe |
 |---|---:|---:|---:|---:|---:|
-| 0.5.1 native (iced, 1 proses) | 0,25% | 2,97% | ~234 MB | ~154 MB | 8,1 MB |
+| 0.5.2 native (iced, 1 proses) | 0,25% | 2,97% | ~234 MB | ~154 MB | 8,1 MB |
 | 0.3.0 Tauri (main + 6 proses WebView2) | 0,10% | 1,25% | ~232 MB | ~378 MB | 9,4 MB |
 | 0.2.0 Electron (5 proses) — historis | 0,05–0,2% | 0,6–2,3% | ~276 MB | ~920 MB | 89,5 MB |
 

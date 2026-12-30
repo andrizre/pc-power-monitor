@@ -1324,10 +1324,19 @@ impl App {
                 row![baseline_field, tdp_field].spacing(12),
                 tdp_auto_box,
                 text(tdp_hint).size(10).font(theme::mono()).color(theme::MUTED2),
-                text("TDP dipakai hanya saat LHM mati (CPU ≈ beban × TDP). Baseline = komponen non-sensor (motherboard, RAM, disk, fan, PSU).")
+                crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                    .width(Length::Fill)
+                    .height(1),
+                text("Baseline (W) — daya komponen yang tidak diukur sensor: motherboard, RAM, SSD/HDD, fan, dan kerugian PSU. Selalu ditambahkan ke total (total = CPU + GPU + baseline). Default 50 W. Kalibrasi dengan watt meter stopkontak saat idle: baseline = watt dinding − CPU − GPU.")
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::MUTED2)
+                    .width(Length::Fill),
+                text("TDP CPU (W) — batas daya CPU. Hanya dipakai saat LHM mati untuk estimasi: CPU ≈ beban CPU × TDP. Saat LHM live, watt CPU diambil dari sensor CPU Package Power dan TDP diabaikan.")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2)
+                    .width(Length::Fill),
             ]
             .spacing(12),
         ));

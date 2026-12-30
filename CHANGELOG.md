@@ -4,6 +4,11 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.5.2] - 2026-12-30
+
+### Changed
+- Penjelasan di Pengaturan untuk **Baseline komponen (W)** dan **TDP CPU (W)**: apa artinya, cara kalibrasi baseline dengan watt meter, dan kapan TDP dipakai.
+
 ## [0.5.1] - 2026-12-30
 
 ### Added

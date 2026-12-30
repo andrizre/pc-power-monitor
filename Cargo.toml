@@ -1,6 +1,6 @@
 [package]
 name = "pc-power-monitor"
-version = "0.5.1"
+version = "0.5.2"
 description = "PC power usage monitor"
 edition = "2021"
 
