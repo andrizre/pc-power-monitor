@@ -17,6 +17,12 @@ pub struct Config {
     pub tdp_w: f64,
     pub source: String,
     pub manual_w: f64,
+    #[serde(default = "default_tdp_auto")]
+    pub tdp_auto: bool,
+}
+
+fn default_tdp_auto() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -27,6 +33,7 @@ impl Default for Config {
             tdp_w: 65.0,
             source: "auto".into(),
             manual_w: 200.0,
+            tdp_auto: true,
         }
     }
 }
@@ -87,6 +94,7 @@ pub fn validate_config(v: &Value) -> Result<Config, String> {
         tdp_w: num("tdpW", |n| (1.0..=500.0).contains(&n))?,
         source,
         manual_w: num("manualW", |n| (0.0..=5000.0).contains(&n))?,
+        tdp_auto: obj.get("tdpAuto").and_then(|x| x.as_bool()).unwrap_or(true),
     })
 }
 
@@ -115,6 +123,9 @@ pub fn load_config(dir: &Path) -> Config {
     }
     if let Some(s) = obj.get("source").and_then(|x| x.as_str()).filter(|s| *s == "auto" || *s == "manual") {
         cfg.source = s.to_string();
+    }
+    if let Some(b) = obj.get("tdpAuto").and_then(|x| x.as_bool()) {
+        cfg.tdp_auto = b;
     }
     cfg
 }
@@ -178,6 +189,7 @@ mod tests {
         let cfg = validate_config(&good).unwrap();
         assert_eq!(cfg.tariff, 1352.0);
         assert_eq!(cfg.source, "manual");
+        assert!(cfg.tdp_auto);
 
         let dir = std::env::temp_dir().join(format!("ppm-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -186,6 +198,7 @@ mod tests {
         let loaded = load_config(&dir);
         assert_eq!(loaded.tariff, 1352.0);
         assert_eq!(loaded.manual_w, 250.0);
+        assert!(loaded.tdp_auto);
 
         append_sample(&dir, &s(1000, 42.5));
         append_sample(&dir, &s(2000, 43.5));

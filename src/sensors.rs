@@ -128,6 +128,118 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+pub fn cpu_name() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+        let subkey: Vec<u16> = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let value: Vec<u16> = "ProcessorNameString"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut buf = [0u16; 256];
+        let mut size = (buf.len() * 2) as u32;
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buf.as_mut_ptr() as *mut _,
+                &mut size,
+            )
+        };
+        if rc != 0 {
+            return None;
+        }
+        let len = (size as usize / 2).saturating_sub(1).min(buf.len());
+        let name = String::from_utf16_lossy(&buf[..len]).trim().to_string();
+        return (!name.is_empty()).then_some(name);
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Approximate base TDP from a CPU name string. Manual override always wins.
+pub fn cpu_tdp(name: &str) -> Option<f64> {
+    let s = name.to_ascii_lowercase();
+    if s.contains("threadripper") {
+        return Some(180.0);
+    }
+    if s.contains("ryzen") {
+        let tier = ["ryzen 9", "ryzen 7", "ryzen 5", "ryzen 3"]
+            .iter()
+            .find(|t| s.contains(**t))
+            .and_then(|t| t.chars().last())
+            .and_then(|c| c.to_digit(10))?;
+        let model = s
+            .split_whitespace()
+            .find(|w| w.len() >= 3 && w.chars().next().is_some_and(|c| c.is_ascii_digit()))
+            .unwrap_or("");
+        let starts_7_or_9 = model.starts_with('7') || model.starts_with('9');
+        return Some(match tier {
+            9 => if starts_7_or_9 { 170.0 } else { 105.0 },
+            7 => {
+                if model.contains("x3d") {
+                    if starts_7_or_9 { 120.0 } else { 105.0 }
+                } else if model.contains("800x") || model.contains("900x") || model.contains("950x") {
+                    105.0
+                } else {
+                    65.0
+                }
+            }
+            _ => 65.0,
+        });
+    }
+    if s.contains("athlon") {
+        return Some(65.0);
+    }
+    if s.contains("pentium") || s.contains("celeron") || s.contains("atom") {
+        return Some(55.0);
+    }
+    if s.contains("core ultra") {
+        let k = s.contains(" k") || s.contains("-k");
+        return Some(if k { 125.0 } else { 65.0 });
+    }
+    let tier = ["i9-", "i7-", "i5-", "i3-"]
+        .iter()
+        .find(|t| s.contains(**t))
+        .map(|t| t.as_bytes()[1] - b'0');
+    if let Some(tier) = tier {
+        let model = s
+            .split_whitespace()
+            .find(|w| ["i9-", "i7-", "i5-", "i3-"].iter().any(|t| w.contains(t)))
+            .and_then(|w| w.split_once('-').map(|(_, m)| m))
+            .unwrap_or("");
+        let suffix: String = model.chars().rev().take_while(|c| c.is_ascii_alphabetic()).collect::<String>().chars().rev().collect();
+        if model.contains('g') && model.chars().any(|c| c.is_ascii_digit()) {
+            return Some(28.0);
+        }
+        return Some(match suffix.as_str() {
+            "k" | "kf" | "ks" => 125.0,
+            "hx" => 55.0,
+            "h" | "hs" => 45.0,
+            "u" | "p" => 28.0,
+            _ => match tier {
+                9 => 65.0,
+                3 => 60.0,
+                _ => 65.0,
+            },
+        });
+    }
+    None
+}
+
+pub fn detect_tdp() -> Option<(String, f64)> {
+    let name = cpu_name()?;
+    let tdp = cpu_tdp(&name)?;
+    Some((name, tdp))
+}
+
 /// Reads sensors once. Returns the sample and whether LHM was live.
 pub fn read_sample(cfg: &crate::store::Config, cpu_prev: &mut Option<(u64, u64)>) -> Option<(Sample, bool)> {
     let gpu_raw = read_nvidia().unwrap_or(0.0);
@@ -186,6 +298,22 @@ mod tests {
         assert_eq!(parse_number_line("[N/A]\n"), None);
         assert_eq!(parse_number_line("nan"), None);
         assert_eq!(parse_number_line(""), None);
+    }
+
+    #[test]
+    fn cpu_tdp_lookup() {
+        assert_eq!(cpu_tdp("Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz"), Some(65.0));
+        assert_eq!(cpu_tdp("Intel(R) Core(TM) i7-12700K"), Some(125.0));
+        assert_eq!(cpu_tdp("Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz"), Some(60.0));
+        assert_eq!(cpu_tdp("Intel(R) Core(TM) i7-13700HX CPU @ 2.10GHz"), Some(55.0));
+        assert_eq!(cpu_tdp("Intel(R) Core(TM) i5-1135G7 @ 2.40GHz"), Some(28.0));
+        assert_eq!(cpu_tdp("Intel(R) Celeron(R) N4020 CPU @ 1.10GHz"), Some(55.0));
+        assert_eq!(cpu_tdp("AMD Ryzen 5 5600 6-Core Processor"), Some(65.0));
+        assert_eq!(cpu_tdp("AMD Ryzen 7 5800X 8-Core Processor"), Some(105.0));
+        assert_eq!(cpu_tdp("AMD Ryzen 7 7800X3D 8-Core Processor"), Some(120.0));
+        assert_eq!(cpu_tdp("AMD Ryzen 9 7950X 16-Core Processor"), Some(170.0));
+        assert_eq!(cpu_tdp("AMD Ryzen 9 5950X 16-Core Processor"), Some(105.0));
+        assert_eq!(cpu_tdp("Some Unknown CPU"), None);
     }
 
     #[test]

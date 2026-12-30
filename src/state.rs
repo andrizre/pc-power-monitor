@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    sensors::{cpu_times, now_ms, read_sample},
+    sensors::{self, cpu_times, detect_tdp, now_ms, read_sample},
     store::{self, Config, Sample, KEEP_DAYS},
 };
 
@@ -15,6 +15,8 @@ pub struct Core {
     pub samples: Vec<Sample>,
     pub lhm: bool,
     pub cpu_prev: Option<(u64, u64)>,
+    pub cpu_name: Option<String>,
+    pub tdp_detected: Option<f64>,
 }
 
 pub type Shared = Arc<Mutex<Core>>;
@@ -25,17 +27,34 @@ impl Core {
         let config = store::load_config(&dir);
         let mut samples = store::read_samples(&dir);
         store::prune_older_than(&dir, KEEP_DAYS, now_ms(), &mut samples);
+        let detected = detect_tdp();
+        let (cpu_name, tdp_detected) = match detected {
+            Some((name, tdp)) => (Some(name), Some(tdp)),
+            None => (sensors::cpu_name(), None),
+        };
         Self {
             dir,
             config,
             samples,
             lhm: false,
             cpu_prev: cpu_times(),
+            cpu_name,
+            tdp_detected,
+        }
+    }
+
+    pub fn effective_tdp(&self) -> f64 {
+        if self.config.tdp_auto {
+            self.tdp_detected.unwrap_or(self.config.tdp_w)
+        } else {
+            self.config.tdp_w
         }
     }
 
     pub fn poll_once(&mut self) -> Option<Sample> {
-        let (sample, lhm_ok) = read_sample(&self.config, &mut self.cpu_prev)?;
+        let mut cfg = self.config.clone();
+        cfg.tdp_w = self.effective_tdp();
+        let (sample, lhm_ok) = read_sample(&cfg, &mut self.cpu_prev)?;
         self.lhm = lhm_ok;
         store::append_sample(&self.dir, &sample);
         self.samples.push(sample.clone());

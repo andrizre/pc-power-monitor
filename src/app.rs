@@ -112,6 +112,7 @@ pub enum Message {
     SourceSelected(SourceMode),
     Save,
     ToggleAutostart(bool),
+    ToggleTdpAuto(bool),
     AskReset,
     CancelReset,
     ConfirmReset,
@@ -133,6 +134,7 @@ struct Form {
     tdp: String,
     manual: String,
     source: SourceMode,
+    tdp_auto: bool,
     msg: String,
     msg_ok: bool,
     invalid: Option<Field>,
@@ -146,6 +148,7 @@ impl Form {
             tdp: dec(cfg.tdp_w),
             manual: dec(cfg.manual_w),
             source: SourceMode::from_str(&cfg.source),
+            tdp_auto: cfg.tdp_auto,
             msg: String::new(),
             msg_ok: true,
             invalid: None,
@@ -158,6 +161,7 @@ impl Form {
         self.tdp = dec(cfg.tdp_w);
         self.manual = dec(cfg.manual_w);
         self.source = SourceMode::from_str(&cfg.source);
+        self.tdp_auto = cfg.tdp_auto;
     }
 }
 
@@ -288,6 +292,8 @@ pub struct App {
     series: Vec<SeriesPoint>,
     samples_seen: u32,
     form: Form,
+    cpu_name: Option<String>,
+    tdp_detected: Option<f64>,
     autostart: bool,
     reset_confirm: bool,
     update: UpdateState,
@@ -302,13 +308,13 @@ impl App {
         hidden_start: bool,
     ) -> Self {
         let now = now_ms();
-        let (config, summary, history, series) = {
+        let (config, summary, history, series, cpu_name, tdp_detected) = {
             let c = core.lock().unwrap();
             let config = c.config.clone();
             let summary = calc::summarize(&c.samples, config.tariff, now);
             let history = calc::history_by_day(&c.samples, config.tariff, 90);
             let series = calc::series_24h(&c.samples, now);
-            (config, summary, history, series)
+            (config, summary, history, series, c.cpu_name.clone(), c.tdp_detected)
         };
         spawn_update_check(tx.clone());
         Self {
@@ -320,6 +326,8 @@ impl App {
             tab: Tab::Monitor,
             range: chart::Range::Day,
             form: Form::from_config(&config),
+            cpu_name,
+            tdp_detected,
             config,
             live: None,
             lhm_live: false,
@@ -431,12 +439,18 @@ impl App {
     }
 
     fn save_form(&mut self) {
+        let tdp_w = if self.form.tdp_auto {
+            self.tdp_detected.unwrap_or_else(|| parse_num(&self.form.tdp))
+        } else {
+            parse_num(&self.form.tdp)
+        };
         let cfg = Config {
             tariff: parse_num(&self.form.tariff),
             baseline_w: parse_num(&self.form.baseline),
-            tdp_w: parse_num(&self.form.tdp),
+            tdp_w,
             source: self.form.source.as_str().to_string(),
             manual_w: parse_num(&self.form.manual),
+            tdp_auto: self.form.tdp_auto,
         };
         let result = {
             let mut c = self.core.lock().unwrap();
@@ -539,6 +553,15 @@ impl App {
             }
             Message::ToggleAutostart(enabled) => {
                 self.autostart = platform::set_autostart(enabled);
+                Task::none()
+            }
+            Message::ToggleTdpAuto(enabled) => {
+                self.form.tdp_auto = enabled;
+                if enabled {
+                    if let Some(v) = self.tdp_detected {
+                        self.form.tdp = dec(v);
+                    }
+                }
                 Task::none()
             }
             Message::AskReset => {
@@ -1268,6 +1291,7 @@ impl App {
                 })
                 .on_input(|v| Message::Field(Field::Baseline, v)),
         );
+        let tdp_auto = self.form.tdp_auto;
         let tdp_field = field(
             "TDP CPU (W)",
             text_input("65", &self.form.tdp)
@@ -1275,13 +1299,35 @@ impl App {
                 .size(13)
                 .padding(8)
                 .style(move |th, st| theme::input(th, st, self.form.invalid == Some(Field::Tdp)))
-                .on_input(|v| Message::Field(Field::Tdp, v)),
+                .on_input_maybe((!tdp_auto).then_some(|v: String| Message::Field(Field::Tdp, v))),
         );
+        let tdp_hint = if tdp_auto {
+            match (self.tdp_detected, &self.cpu_name) {
+                (Some(w), Some(name)) => format!("Terdeteksi: {name} → {} W.", calc::format_number(w, 0)),
+                (Some(w), None) => format!("Terdeteksi: {} W.", calc::format_number(w, 0)),
+                _ => "CPU tidak dikenali — pakai nilai manual.".to_string(),
+            }
+        } else {
+            "Deteksi otomatis mati — isi TDP manual.".to_string()
+        };
+        let tdp_auto_box = checkbox(self.form.tdp_auto)
+            .label("Deteksi TDP otomatis dari nama CPU")
+            .on_toggle(Message::ToggleTdpAuto)
+            .size(16)
+            .text_size(12)
+            .font(theme::mono())
+            .style(theme::checkbox_style);
         col = col.push(card_section(
             "TARIF & PERHITUNGAN",
             column![
                 row![tariff_field, preset_field].spacing(12),
                 row![baseline_field, tdp_field].spacing(12),
+                tdp_auto_box,
+                text(tdp_hint).size(10).font(theme::mono()).color(theme::MUTED2),
+                text("TDP dipakai hanya saat LHM mati (CPU ≈ beban × TDP). Baseline = komponen non-sensor (motherboard, RAM, disk, fan, PSU).")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
             ]
             .spacing(12),
         ));

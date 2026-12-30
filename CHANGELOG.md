@@ -4,6 +4,12 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.5.1] - 2026-12-30
+
+### Added
+- Deteksi TDP CPU otomatis dari nama CPU (registry `ProcessorNameString` → tabel TDP Intel/AMD + heuristik mobile/segmen). Checkbox **Deteksi TDP otomatis dari nama CPU** di Pengaturan (default aktif untuk config baru maupun lama); field TDP dikunci saat aktif, menampilkan nama CPU + TDP terdeteksi; matikan checkbox untuk override manual. Config menyimpan `tdpAuto`.
+- Keterangan di Pengaturan: TDP dipakai hanya saat LHM mati; baseline = komponen non-sensor.
+
 ## [0.5.0] - 2026-12-30
 
 ### Changed
