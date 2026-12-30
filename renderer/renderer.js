@@ -8,30 +8,38 @@
   const hhmmss = (t) => hhmm(t) + ':' + pad2(new Date(t).getSeconds());
   const ddmm = (t) => { const d = new Date(t); return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1); };
 
-  function sourceLabel(meta) {
-    if (meta.source === 'manual') return 'Manual ' + Calc.formatNumber(meta.manualW) + ' W';
-    return meta.lhm ? 'Sensor (LHM)' : 'Estimasi (LHM tidak terdeteksi)';
+  function applyStatus(meta) {
+    const label = meta.source === 'manual'
+      ? 'Manual · ' + Calc.formatNumber(meta.manualW) + ' W'
+      : meta.lhm ? 'Live · Sensor (LHM)' : 'Estimasi · LHM tidak terdeteksi';
+    $('source-label').textContent = label;
+    $('status').classList.toggle('is-estimate', meta.source !== 'manual' && !meta.lhm);
+    $('status').classList.toggle('is-manual', meta.source === 'manual');
   }
 
   function renderLive(s) {
     state.lastSample = s;
     const w = s.w;
-    $('watt').innerHTML = Calc.formatNumber(Math.round(w)) + ' <small>W</small>';
-    $('cpu-gpu').textContent = s.cpu === null ? 'Sumber manual' : 'CPU ' + Calc.formatNumber(s.cpu, 1) + ' W · GPU ' + Calc.formatNumber(s.gpu, 1) + ' W';
+    $('watt-value').textContent = Calc.formatNumber(Math.round(w));
+    const base = state.config ? state.config.baselineW : 0;
+    $('cpu-gpu').textContent = s.cpu === null
+      ? 'Sumber manual · watt tetap'
+      : 'CPU ' + Calc.formatNumber(s.cpu, 1) + ' W · GPU ' + Calc.formatNumber(s.gpu, 1) + ' W · Baseline ' + Calc.formatNumber(base) + ' W';
     const tariff = state.config ? state.config.tariff : 0;
-    $('per-hour').textContent = Calc.formatRupiah(w * tariff / 1000) + ' / jam';
-    $('per-day').textContent = Calc.formatRupiah(w * 24 * tariff / 1000) + ' / hari (24 jam)';
+    $('per-hour').textContent = Calc.formatRupiah(w * tariff / 1000);
+    $('per-day').textContent = Calc.formatRupiah(w * 24 * tariff / 1000);
   }
 
   function renderSummary(s) {
-    $('today-kwh').textContent = Calc.formatNumber(s.today.kwh, 3) + ' kWh';
+    $('today-kwh').textContent = Calc.formatNumber(s.today.kwh, 3);
     $('today-cost').textContent = Calc.formatRupiah(s.today.cost);
-    $('month-kwh').textContent = Calc.formatNumber(s.month.kwh, 3) + ' kWh';
+    $('month-kwh').textContent = Calc.formatNumber(s.month.kwh, 3);
     $('month-cost').textContent = Calc.formatRupiah(s.month.cost);
     const st = s.todayStats;
-    $('avg-w').textContent = Calc.formatNumber(Math.round(st.avgW)) + ' W';
-    $('peak-w').textContent = st.maxW ? Calc.formatNumber(Math.round(st.maxW)) + ' W' : '— W';
-    $('peak-meta').textContent = st.maxAt ? hhmm(st.maxAt) + ' · terendah ' + Calc.formatNumber(Math.round(st.minW)) + ' W ' + hhmm(st.minAt) : '—';
+    $('avg-w').textContent = st.avgW ? Calc.formatNumber(Math.round(st.avgW)) : '—';
+    $('peak-w').textContent = st.maxW ? Calc.formatNumber(Math.round(st.maxW)) : '—';
+    $('peak-meta').textContent = st.maxAt ? 'Pukul ' + hhmm(st.maxAt) + ' · terendah ' + Calc.formatNumber(Math.round(st.minW)) + ' W pukul ' + hhmm(st.minAt) : '—';
+    $('avg-meta').textContent = '\u00a0';
   }
 
   function renderHistory(rows) {
@@ -57,16 +65,13 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '12px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    ctx.font = '12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 
     const pts = state.series;
     const valid = pts.filter((p) => p.w !== null && p.w !== undefined);
     state.points = [];
-    if (!valid.length) {
-      ctx.fillStyle = '#4a4740';
-      ctx.fillText('Belum ada data', 8, H / 2);
-      return;
-    }
+    $('chart-empty').hidden = valid.length > 0;
+    if (!valid.length) return;
 
     const ml = 52, mr = 8, mt = 12, mb = 28;
     const pw = W - ml - mr, ph = H - mt - mb;
@@ -82,8 +87,8 @@
     const y = (w) => mt + (1 - (w - lo) / (hi - lo)) * ph;
 
     // grid + y labels
-    ctx.strokeStyle = '#C9C5BC'; ctx.lineWidth = 1;
-    ctx.fillStyle = '#4a4740'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#DDD8CE'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#5A564E'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let i = 0; i <= 3; i++) {
       const gy = mt + (ph * i) / 3;
       ctx.beginPath(); ctx.moveTo(ml, gy + 0.5); ctx.lineTo(W - mr, gy + 0.5); ctx.stroke();
@@ -93,7 +98,7 @@
 
     // x labels
     ctx.textBaseline = 'top';
-    const ticks = state.range === '7d' ? 6 : 5;
+    const ticks = state.range === '7d' ? (pw < 700 ? 3 : 5) : (pw < 600 ? 3 : 5);
     for (let i = 0; i <= ticks; i++) {
       const t = t0 + ((t1 - t0) * i) / ticks;
       ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
@@ -152,19 +157,20 @@
     state.series = series;
     renderSummary(summary);
     renderHistory(history);
-    $('source-label').textContent = sourceLabel(meta);
-    if (meta.version) $('version').textContent = 'PC Power Monitor v' + meta.version;
+    applyStatus(meta);
+    if (meta.version) $('version').textContent = 'v' + meta.version;
     drawChart();
   }
 
   async function loadConfig() {
     const cfg = await window.api.getConfig();
     state.config = cfg;
-    $('tariff').value = cfg.tariff;
-    $('baseline').value = cfg.baselineW;
-    $('tdp').value = cfg.tdpW;
+    const dec = (v) => String(v).replace('.', ',');
+    $('tariff').value = dec(cfg.tariff);
+    $('baseline').value = dec(cfg.baselineW);
+    $('tdp').value = dec(cfg.tdpW);
     $('source').value = cfg.source;
-    $('manual').value = cfg.manualW;
+    $('manual').value = dec(cfg.manualW);
     const presets = ['415', '605', '1352', '1444.7', '1699.53'];
     const match = presets.find((p) => Number(p) === cfg.tariff);
     $('preset').value = match || '';
@@ -177,7 +183,7 @@
   });
   $('tariff').addEventListener('input', () => {
     const presets = ['415', '605', '1352', '1444.7', '1699.53'];
-    $('preset').value = presets.find((p) => Number(p) === Number($('tariff').value)) || '';
+    $('preset').value = presets.find((p) => Number(p) === Number(String($('tariff').value).replace(',', '.'))) || '';
   });
   $('source').addEventListener('change', () => {
     $('manual').disabled = $('source').value !== 'manual';
@@ -185,7 +191,7 @@
 
   $('settings').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const num = (id) => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
+    const num = (id) => { const v = $(id).value.trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
     const cfg = {
       tariff: num('tariff'),
       baselineW: num('baseline'),
@@ -195,13 +201,20 @@
     };
     const res = await window.api.saveConfig(cfg);
     const errEl = $('settings-error');
+    const fields = { tariff: 'tariff', baselineW: 'baseline', tdpW: 'tdp', manualW: 'manual', source: 'source' };
+    document.querySelectorAll('#settings [aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
     if (res.error) {
       const names = { tariff: 'Tarif', baselineW: 'Baseline', tdpW: 'TDP', manualW: 'Watt manual', source: 'Sumber' };
-      errEl.textContent = res.error.replace(/^Nilai (\w+) tidak valid\.$/, (m, k) => 'Nilai ' + (names[k] || k) + ' tidak valid.');
+      errEl.className = 'form-msg error';
+      errEl.textContent = res.error.replace(/^Nilai (\w+) tidak valid\.$/, (m, k) => {
+        if (fields[k]) $(fields[k]).setAttribute('aria-invalid', 'true');
+        return 'Nilai ' + (names[k] || k) + ' tidak valid.';
+      });
       return;
     }
     state.config = res.config;
-    errEl.textContent = 'Tersimpan.';
+    errEl.className = 'form-msg ok';
+    errEl.textContent = 'Pengaturan tersimpan.';
     await loadConfig();
     if (state.lastSample) renderLive(state.lastSample);
     await refreshAll();
@@ -219,7 +232,7 @@
     if (state.lastSample) renderLive(state.lastSample);
   });
 
-  document.querySelectorAll('.toggle button').forEach((btn) => {
+  document.querySelectorAll('.seg button').forEach((btn) => {
     btn.addEventListener('click', async () => {
       state.range = btn.id === 'range-7d' ? '7d' : '24h';
       $('range-24h').setAttribute('aria-pressed', String(state.range === '24h'));

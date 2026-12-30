@@ -4,6 +4,13 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.2.0] - 2026-12-30
+
+### Changed
+- UI dirapikan: header brand + versi, status pill (`Live · Sensor (LHM)` / `Estimasi · LHM tidak terdeteksi`), hero watt dengan rincian `CPU + GPU + Baseline`, label proyeksi biaya per jam/hari, section heading netral, grid ringkasan & form 4 kolom (2 kolom di jendela sempit), select PLN dengan chevron kustom, pesan simpan/error terpisah (aria-invalid + `role="status"`), scrollbar & selection mengikuti palet, menu aplikasi Electron dihapus.
+- Input angka pakai format desimal koma Indonesia (`1444,7`), bukan titik.
+- Grafik: state kosong berupa pesan, label sumbu dirapatkan di jendela sempit.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

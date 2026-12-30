@@ -7,186 +7,281 @@
 <style>
   :root {
     --paper: #F2EFE8;
+    --paper-sunk: #EAE6DD;
     --ink: #111111;
+    --muted: #5A564E;
     --red: #E30613;
     --red-text: #C00511;
     --rule: #C9C5BC;
+    --rule-soft: #DDD8CE;
     --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s5: 48px;
-    --t-sm: 14px; --t-md: 16px; --t-lg: 20px; --t-xl: 28px; --t-2xl: 44px; --t-3xl: 64px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --ease: cubic-bezier(.2, .7, .2, 1);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
+  html { color-scheme: light; }
   body {
     background: var(--paper); color: var(--ink);
-    font-family: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
-    font-size: var(--t-md); line-height: 1.45;
-    padding: 0 var(--s3) var(--s5);
+    font-family: var(--font); font-size: 15px; line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+    caret-color: var(--red);
   }
-  .meta { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s3) 0 var(--s2); font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .08em; }
-  .live-dot { display: inline-block; width: 8px; height: 8px; background: var(--red); border-radius: 50%; margin-right: var(--s1); animation: pulse 2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
-  hr.rule { border: 0; border-top: 1px solid var(--ink); margin: 0; }
-  section { padding: var(--s3) 0; border-top: 1px solid var(--ink); }
-  .sec-label { font-size: var(--t-sm); letter-spacing: .08em; text-transform: uppercase; color: var(--red-text); margin: 0 0 var(--s2); }
-  h1, h2 { margin: 0; font-weight: 700; letter-spacing: -.03em; }
+  ::selection { background: var(--ink); color: var(--paper); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--rule); border: 2px solid var(--paper); border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  [hidden] { display: none !important; }
 
-  .live { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: var(--s3); padding-top: var(--s3); }
-  .watt { font-size: var(--t-3xl); line-height: .94; letter-spacing: -.035em; font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
-  .watt small { font-size: var(--t-xl); font-weight: 400; letter-spacing: 0; }
-  .live-side { text-align: right; font-variant-numeric: tabular-nums; }
-  .live-side p { margin: 0; }
-  .live-side .big { font-size: var(--t-lg); font-weight: 700; }
-  .live-side .muted { font-size: var(--t-sm); color: #4a4740; }
+  .app { max-width: 1120px; margin: 0 auto; padding: 0 var(--s4) var(--s4); }
 
-  .chart-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
-  .toggle { display: flex; gap: 0; }
-  .toggle button { font: inherit; font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em; background: transparent; color: var(--ink); border: 1px solid var(--ink); padding: var(--s1) var(--s2); cursor: pointer; border-radius: 0; }
-  .toggle button + button { border-left: 0; }
-  .toggle button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-  .toggle button:hover:not([aria-pressed="true"]) { background: var(--rule); }
-  .chart-wrap { position: relative; height: 240px; }
-  canvas { width: 100%; height: 100%; display: block; }
-  .tooltip { position: absolute; pointer-events: none; background: var(--ink); color: var(--paper); font-size: var(--t-sm); padding: var(--s1) var(--s2); white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -110%); }
+  /* Header */
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 20px 0 14px; border-bottom: 1px solid var(--ink); }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark { position: relative; width: 18px; height: 18px; background: var(--ink); flex: none; }
+  .brand-mark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 4px; background: var(--red); }
+  .brand-name { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+  .brand-ver { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .status { display: flex; align-items: center; gap: var(--s1); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+  .status-dot { width: 8px; height: 8px; background: var(--red); border-radius: 50%; flex: none; }
+  .status.is-estimate .status-dot { background: transparent; border: 2px solid var(--ink); }
+  .status.is-estimate { color: var(--muted); }
+
+  /* Sections */
+  section { padding: var(--s3) 0 28px; border-top: 1px solid var(--ink); }
+  .topbar + section { border-top: 0; padding-top: var(--s4); }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
+  .sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 var(--s2); color: var(--ink); }
+  .sec-head .sec-title { margin: 0; }
+
+  /* Live */
+  .live { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: var(--s3); }
+  .watt { font-size: 76px; line-height: .9; letter-spacing: -.04em; font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
+  .watt small { font-size: 26px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+  .breakdown { margin: 14px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .live-cost { display: grid; gap: 12px; }
+  .cost-row { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .cost-k { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .cost-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+  /* Chart */
+  .seg { display: inline-flex; border: 1px solid var(--ink); }
+  .seg button { font: inherit; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; background: transparent; color: var(--ink); border: 0; padding: 6px 14px; cursor: pointer; transition: background-color .15s var(--ease), color .15s var(--ease); }
+  .seg button + button { border-left: 1px solid var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .seg button:hover:not([aria-pressed="true"]) { background: var(--paper-sunk); }
+  .chart-wrap { position: relative; height: 260px; }
+  canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .chart-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 var(--s3); text-align: center; font-size: 14px; color: var(--muted); pointer-events: none; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--ink); color: var(--paper); font-size: 12px; padding: 6px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -130%); }
   .tooltip[hidden] { display: none; }
 
-  .summary { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--s2); }
-  .sum-item { border-top: 1px solid var(--rule); padding: var(--s2) 0; }
-  .sum-item .k { font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em; margin: 0; color: #4a4740; }
-  .sum-item .v { font-size: var(--t-xl); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: var(--s1) 0 0; line-height: 1.05; }
-  .sum-item .s { font-size: var(--t-sm); margin: var(--s1) 0 0; font-variant-numeric: tabular-nums; }
-  .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; }
+  /* Summary */
+  .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--s3); }
+  .stat { border-top: 1px solid var(--rule); padding-top: var(--s2); }
+  .stat .k { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; }
+  .stat .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: var(--s1) 0 0; line-height: 1.1; }
+  .stat .v small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+  .stat .s { font-size: 13px; color: var(--muted); margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+  .stat .s.cost { font-size: 15px; font-weight: 600; color: var(--ink); }
 
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th { text-align: left; font-size: var(--t-sm); font-weight: 400; text-transform: uppercase; letter-spacing: .06em; color: #4a4740; padding: 0 var(--s2) var(--s1) 0; border-bottom: 1px solid var(--ink); }
-  td { padding: var(--s1) var(--s2) var(--s1) 0; border-bottom: 1px solid var(--rule); }
+  /* History */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; background: var(--paper); text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px var(--s2) 8px 0; border-bottom: 1px solid var(--ink); }
+  td { padding: 10px var(--s2) 10px 0; border-bottom: 1px solid var(--rule-soft); }
+  tbody tr:hover td { background: var(--paper-sunk); }
   td:last-child, th:last-child { text-align: right; padding-right: 0; }
-  .table-wrap { max-height: 260px; overflow-y: auto; }
-  .empty { font-size: var(--t-sm); color: #4a4740; margin: var(--s2) 0 0; }
+  .table-wrap { max-height: 264px; overflow-y: auto; }
+  .empty { font-size: 14px; color: var(--muted); margin: var(--s2) 0 0; }
 
-  .settings { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--s2); row-gap: var(--s2); align-items: end; }
-  .field { grid-column: span 3; }
-  .field.wide { grid-column: span 4; }
-  label { display: block; font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em; margin-bottom: var(--s1); }
-  input[type="number"], select { width: 100%; font: inherit; font-size: var(--t-lg); color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding: var(--s1) 0; font-variant-numeric: tabular-nums; }
-  input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
-  button.save { grid-column: span 2; font: inherit; font-size: var(--t-md); background: var(--ink); color: var(--paper); border: 0; border-radius: 0; height: 44px; cursor: pointer; }
-  button.save:hover { background: var(--red-text); }
-  button.reset { font: inherit; font-size: var(--t-md); background: transparent; color: var(--ink); border: 1px solid var(--ink); border-radius: 0; height: 44px; cursor: pointer; }
-  button.reset:hover { background: var(--rule); }
-  .error { grid-column: 1 / -1; color: var(--red-text); font-size: var(--t-sm); margin: 0; min-height: 1.2em; }
-  .check { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s1); margin: 0; text-transform: none; letter-spacing: 0; font-size: var(--t-md); cursor: pointer; }
-  .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--red-text); }
-  .saved { color: var(--ink); }
+  /* Settings */
+  .settings { margin: 0; }
+  fieldset { border: 0; margin: 0 0 var(--s3); padding: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 14px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px var(--s3); }
+  .field { min-width: 0; }
+  .field label { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  input[type="text"], select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding: 8px 0; font-variant-numeric: tabular-nums; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+  select { appearance: none; padding-right: 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23111111' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 2px center; cursor: pointer; }
+  input[type="text"]:hover, select:hover { border-bottom-color: var(--muted); }
+  input[type="text"]:focus-visible, select:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+  input:disabled { color: var(--muted); border-bottom-style: dashed; border-bottom-color: var(--rule); cursor: not-allowed; }
+  input[aria-invalid="true"] { border-bottom-color: var(--red-text); }
+  button:focus-visible, input[type="checkbox"]:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+
+  .actions { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+  .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--red-text); cursor: pointer; }
+  .buttons { display: flex; gap: 12px; }
+  .btn { font: inherit; font-size: 14px; font-weight: 600; height: 40px; padding: 0 20px; border: 1px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; transition: background-color .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
+  .btn.primary { background: var(--ink); color: var(--paper); }
+  .btn.primary:hover { background: var(--red-text); border-color: var(--red-text); }
+  .btn.ghost:hover { background: var(--rule-soft); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .form-msg { margin: 12px 0 0; font-size: 14px; min-height: 1.2em; color: var(--muted); }
+  .form-msg.error { color: var(--red-text); }
+  .form-msg.ok { color: var(--ink); font-weight: 600; }
+
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); border-top: 1px solid var(--rule); padding: 14px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .app { padding: 0 var(--s3) var(--s3); }
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--s2); }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .live { grid-template-columns: 1fr; align-items: start; }
+    .live-cost { justify-items: start; }
+    .cost-row { align-items: flex-start; }
+    .watt { font-size: 60px; }
+  }
 </style>
 </head>
 <body>
-  <header class="meta">
-    <span>PC Power</span>
-    <span><span class="live-dot" aria-hidden="true"></span>Live &middot; <span id="source-label">Memuat…</span></span>
-  </header>
-  <hr class="rule">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">PC Power Monitor</span>
+        <span class="brand-ver" id="version"></span>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="source-label">Memuat…</span>
+      </div>
+    </header>
 
-  <section aria-label="Daya saat ini" style="border-top:0">
-    <p id="watt" class="watt" aria-live="polite">— <small>W</small></p>
-    <div class="live">
-      <p class="muted" id="cpu-gpu">CPU — W &middot; GPU — W</p>
-      <div class="live-side">
-        <p class="big" id="per-hour">Rp — / jam</p>
-        <p class="muted" id="per-day">Rp — / hari (24 jam)</p>
+    <section class="live" aria-label="Daya saat ini">
+      <div>
+        <p class="watt" aria-live="polite"><span id="watt-value">—</span><small>W</small></p>
+        <p class="breakdown" id="cpu-gpu">CPU — W · GPU — W</p>
       </div>
-    </div>
-  </section>
+      <div class="live-cost">
+        <div class="cost-row"><span class="cost-k">Proyeksi per jam</span><span class="cost-v" id="per-hour">Rp —</span></div>
+        <div class="cost-row"><span class="cost-k">Proyeksi per hari (24 jam)</span><span class="cost-v" id="per-day">Rp —</span></div>
+      </div>
+    </section>
 
-  <section aria-labelledby="chart-title">
-    <div class="chart-head">
-      <p class="sec-label" id="chart-title" style="margin:0">Grafik daya</p>
-      <div class="toggle" role="group" aria-label="Rentang grafik">
-        <button type="button" id="range-24h" aria-pressed="true">24 Jam</button>
-        <button type="button" id="range-7d" aria-pressed="false">7 Hari</button>
+    <section aria-labelledby="chart-title">
+      <div class="sec-head">
+        <h2 class="sec-title" id="chart-title">Grafik daya</h2>
+        <div class="seg" role="group" aria-label="Rentang grafik">
+          <button type="button" id="range-24h" aria-pressed="true">24 Jam</button>
+          <button type="button" id="range-7d" aria-pressed="false">7 Hari</button>
+        </div>
       </div>
-    </div>
-    <div class="chart-wrap">
-      <canvas id="chart" role="img" aria-label="Grafik daya PC terhadap waktu"></canvas>
-      <div id="tooltip" class="tooltip" hidden></div>
-    </div>
-  </section>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Grafik daya PC terhadap waktu"></canvas>
+        <p class="chart-empty" id="chart-empty" hidden>Belum ada sampel. Biarkan aplikasi berjalan — data masuk tiap 2 detik.</p>
+        <div id="tooltip" class="tooltip" hidden></div>
+      </div>
+    </section>
 
-  <section aria-labelledby="sum-title">
-    <p class="sec-label" id="sum-title">Summary</p>
-    <div class="summary">
-      <div class="sum-item span-3"><p class="k">Hari ini</p><p class="v" id="today-kwh">— kWh</p><p class="s" id="today-cost">Rp —</p></div>
-      <div class="sum-item span-3"><p class="k">Bulan ini</p><p class="v" id="month-kwh">— kWh</p><p class="s" id="month-cost">Rp —</p></div>
-      <div class="sum-item span-3"><p class="k">Rata-rata hari ini</p><p class="v" id="avg-w">— W</p><p class="s">&nbsp;</p></div>
-      <div class="sum-item span-3"><p class="k">Puncak / terendah hari ini</p><p class="v" id="peak-w">— W</p><p class="s" id="peak-meta">—</p></div>
-    </div>
-  </section>
+    <section aria-labelledby="sum-title">
+      <h2 class="sec-title" id="sum-title">Ringkasan</h2>
+      <div class="summary">
+        <div class="stat">
+          <p class="k">Hari ini</p>
+          <p class="v"><span id="today-kwh">—</span> <small>kWh</small></p>
+          <p class="s cost" id="today-cost">—</p>
+        </div>
+        <div class="stat">
+          <p class="k">Bulan ini</p>
+          <p class="v"><span id="month-kwh">—</span> <small>kWh</small></p>
+          <p class="s cost" id="month-cost">—</p>
+        </div>
+        <div class="stat">
+          <p class="k">Rata-rata hari ini</p>
+          <p class="v"><span id="avg-w">—</span> <small>W</small></p>
+          <p class="s" id="avg-meta">&nbsp;</p>
+        </div>
+        <div class="stat">
+          <p class="k">Puncak hari ini</p>
+          <p class="v"><span id="peak-w">—</span> <small>W</small></p>
+          <p class="s" id="peak-meta">—</p>
+        </div>
+      </div>
+    </section>
 
-  <section aria-labelledby="hist-title">
-    <p class="sec-label" id="hist-title">History harian</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Tanggal</th><th>kWh</th><th>Biaya</th><th>Rata-rata</th><th>Puncak</th></tr></thead>
-        <tbody id="hist-body"></tbody>
-      </table>
-    </div>
-    <p class="empty" id="hist-empty">Belum ada data.</p>
-  </section>
+    <section aria-labelledby="hist-title">
+      <h2 class="sec-title" id="hist-title">History harian</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tanggal</th><th>kWh</th><th>Biaya</th><th>Rata-rata</th><th>Puncak</th></tr></thead>
+          <tbody id="hist-body"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="hist-empty">Belum ada data harian. Pemakaian tercatat otomatis tiap 2 detik dan disimpan 90 hari.</p>
+    </section>
 
-  <section aria-labelledby="set-title">
-    <p class="sec-label" id="set-title">Pengaturan</p>
-    <form id="settings" class="settings" novalidate>
-      <div class="field">
-        <label for="tariff">Tarif (Rp / kWh)</label>
-        <input id="tariff" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="preset">Golongan PLN</label>
-        <select id="preset">
-          <option value="">Custom</option>
-          <option value="415">450 VA subsidi &mdash; Rp 415</option>
-          <option value="605">900 VA subsidi &mdash; Rp 605</option>
-          <option value="1352">900 VA RTM &mdash; Rp 1.352</option>
-          <option value="1444.7">1300&ndash;2200 VA &mdash; Rp 1.444,70</option>
-          <option value="1699.53">3500 VA+ &mdash; Rp 1.699,53</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="baseline">Baseline komponen (W)</label>
-        <input id="baseline" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="tdp">TDP CPU (W)</label>
-        <input id="tdp" type="number" inputmode="decimal" min="1" step="any" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="source">Sumber daya</label>
-        <select id="source">
-          <option value="auto">Auto (sensor + estimasi)</option>
-          <option value="manual">Manual (watt tetap)</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="manual">Watt manual</label>
-        <input id="manual" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
-      </div>
-      <div class="field wide" style="grid-column: span 2"></div>
-      <button class="reset" id="reset-history" type="button" style="grid-column: span 2">Reset history</button>
-      <button class="save" type="submit">Simpan</button>
-      <label class="check" for="autostart">
-        <input id="autostart" type="checkbox">
-        Jalankan otomatis saat Windows nyala (mulai tersembunyi di tray)
-      </label>
-      <p class="error" id="settings-error" aria-live="polite"></p>
-    </form>
-  </section>
+    <section aria-labelledby="set-title">
+      <h2 class="sec-title" id="set-title">Pengaturan</h2>
+      <form id="settings" class="settings" novalidate>
+        <fieldset>
+          <legend>Tarif &amp; perhitungan</legend>
+          <div class="grid">
+            <div class="field">
+              <label for="tariff">Tarif (Rp / kWh)</label>
+              <input id="tariff" type="text" inputmode="decimal" min="0" step="any" autocomplete="off" aria-describedby="settings-error">
+            </div>
+            <div class="field">
+              <label for="preset">Golongan PLN</label>
+              <select id="preset">
+                <option value="">Custom</option>
+                <option value="415">450 VA subsidi (415)</option>
+                <option value="605">900 VA subsidi (605)</option>
+                <option value="1352">900 VA RTM (1.352)</option>
+                <option value="1444.7">1300–2200 VA (1.444,70)</option>
+                <option value="1699.53">3500 VA+ (1.699,53)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="baseline">Baseline komponen (W)</label>
+              <input id="baseline" type="text" inputmode="decimal" min="0" step="any" autocomplete="off" aria-describedby="settings-error">
+            </div>
+            <div class="field">
+              <label for="tdp">TDP CPU (W)</label>
+              <input id="tdp" type="text" inputmode="decimal" min="1" step="any" autocomplete="off" aria-describedby="settings-error">
+            </div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Sumber daya</legend>
+          <div class="grid">
+            <div class="field">
+              <label for="source">Mode</label>
+              <select id="source">
+                <option value="auto">Auto (LHM → estimasi)</option>
+                <option value="manual">Manual (watt tetap)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="manual">Watt manual</label>
+              <input id="manual" type="text" inputmode="decimal" min="0" step="any" autocomplete="off" aria-describedby="settings-error">
+            </div>
+          </div>
+        </fieldset>
+        <div class="actions">
+          <label class="check" for="autostart">
+            <input id="autostart" type="checkbox">
+            Jalankan otomatis saat Windows nyala (mulai tersembunyi di tray)
+          </label>
+          <div class="buttons">
+            <button class="btn ghost" id="reset-history" type="button">Reset history</button>
+            <button class="btn primary" type="submit">Simpan</button>
+          </div>
+        </div>
+        <p class="form-msg" id="settings-error" role="status" aria-live="polite"></p>
+      </form>
+    </section>
 
-  <footer class="meta" style="padding-bottom:0">
-    <span id="version">PC Power Monitor</span>
-    <span>Data: %APPDATA%\pc-power-monitor</span>
-  </footer>
+    <footer class="foot">
+      <span>Data: %APPDATA%\pc-power-monitor</span>
+      <span>MIT License</span>
+    </footer>
+  </div>
 
   <script src="../src/calc.js"></script>
   <script src="renderer.js"></script>

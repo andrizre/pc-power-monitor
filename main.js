@@ -151,6 +151,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
 
   app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
     store = createStore(app.getPath('userData'));
     config = store.loadConfig();
     store.pruneOlderThan(90);
