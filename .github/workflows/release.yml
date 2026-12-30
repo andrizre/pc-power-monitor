@@ -19,7 +19,8 @@ jobs:
         shell: bash
         run: |
           v="${GITHUB_REF_NAME#v}"
-          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "Tag $GITHUB_REF_NAME != version in src-tauri/Cargo.toml"; exit 1; }
+          base="${v%%-*}"
+          grep -q "^version = \"$base\"" src-tauri/Cargo.toml || { echo "Tag $GITHUB_REF_NAME != version $base in src-tauri/Cargo.toml"; exit 1; }
 
       - name: Test
         shell: bash
