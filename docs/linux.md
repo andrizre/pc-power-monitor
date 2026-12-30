@@ -17,6 +17,8 @@ Unduh paket untuk distro kamu dari [Releases fork](https://github.com/andrizre/p
 Paket dibangun di Ubuntu 24.04 dan membutuhkan **glibc ≥ 2.39** (Ubuntu 24.04+, Debian 13+, Fedora 40+, Arch terkini).
 
 Setelah terpasang, jalankan dari menu aplikasi (**PC Power Monitor**) atau terminal: `pc-power-monitor`.
+Update: unduh paket versi baru dari Releases lalu jalankan perintah install yang sama;
+data dan pengaturan tetap tersimpan. Cek versi terpasang dengan `pc-power-monitor --version`.
 
 ## Sensor daya
 
@@ -53,6 +55,16 @@ RULE
 sudo chmod a+r /sys/class/powercap/intel-rapl:*/energy_uj
 ```
 
+## Mode gelap, interval, dan ekspor
+
+- **Tema** Sistem/Terang/Gelap di Pengaturan; Sistem mengikuti GNOME (`gsettings`
+  color-scheme), `GTK_THEME`, atau skema warna KDE. Tombol **GELAP/TERANG** di bar
+  atas dan **Ctrl+D** mengganti tema seketika.
+- **Interval sampel** 1/2/5 detik di Pengaturan, berlaku seketika.
+- **EKSPOR CSV** di tab Riwayat menyimpan riwayat harian ke folder Downloads
+  (pemisah `;`, desimal koma).
+- Pintasan: **Ctrl+1** Pantau, **Ctrl+2** Riwayat, **Ctrl+3** Pengaturan, **Ctrl+D** tema.
+
 ## Tray dan autostart
 
 - Tray memakai protokol StatusNotifierItem: tampil native di KDE Plasma, XFCE, dan
@@ -76,6 +88,16 @@ Data disimpan di `~/.local/share/pc-power-monitor/` (mengikuti `$XDG_DATA_HOME` 
 Cek update memakai GitHub Releases API fork. Update tidak dipasang otomatis di Linux
 karena file aplikasi dimiliki package manager; tombol **HALAMAN RILIS** membuka halaman
 rilis untuk mengunduh paket baru.
+
+## Troubleshooting
+
+- **Garis grafik tidak tampil** di VM atau rendering software (wgpu/llvmpipe):
+  paksa renderer software tiny-skia dengan
+  `WGPU_BACKEND=vulkan VK_ICD_FILENAMES=/nonexistent pc-power-monitor`.
+- **Status tetap ESTIMASI**: klik **IZINKAN SENSOR**; bila tombol tidak muncul,
+  sistem tidak mengekspos sensor RAPL/hwmon.
+- **Tray tidak muncul di GNOME**: pasang ekstensi AppIndicator and
+  KStatusNotifierItem Support.
 
 ## Uninstall
 

@@ -262,6 +262,24 @@ pub fn hhmmss(t: i64) -> String {
 }
 
 
+/// Daily history as CSV for spreadsheets. Semicolon separator and decimal
+/// commas match Indonesian Excel/LibreOffice defaults.
+pub fn history_csv(rows: &[HistoryRow]) -> String {
+    let num = |v: f64, decimals: usize| format!("{v:.decimals$}").replace('.', ",");
+    let mut out = String::from("tanggal;kwh;biaya_rp;rata_rata_w;puncak_w\n");
+    for r in rows {
+        out.push_str(&format!(
+            "{};{};{};{};{}\n",
+            r.date,
+            num(r.kwh, 3),
+            num(r.cost, 2),
+            num(r.avg_w, 1),
+            num(r.max_w, 1)
+        ));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,6 +351,22 @@ mod tests {
         assert_eq!(out[1439].w, Some(70.0));
         assert!(out[0].w.is_none());
         assert!(out[1].w.is_none());
+    }
+
+    #[test]
+    fn history_csv_uses_semicolon_and_decimal_comma() {
+        let rows = vec![HistoryRow {
+            date: "2026-12-31".into(),
+            kwh: 1.234,
+            cost: 1784.5,
+            avg_w: 85.04,
+            max_w: 210.0,
+        }];
+        assert_eq!(
+            history_csv(&rows),
+            "tanggal;kwh;biaya_rp;rata_rata_w;puncak_w\n2026-12-31;1,234;1784,50;85,0;210,0\n"
+        );
+        assert_eq!(history_csv(&[]), "tanggal;kwh;biaya_rp;rata_rata_w;puncak_w\n");
     }
 
     #[test]

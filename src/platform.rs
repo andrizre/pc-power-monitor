@@ -616,3 +616,81 @@ pub fn bring_to_front() {
     // without extra tools; the single-instance guard still prevents a
     // duplicate, and the tray icon remains the way back in.
 }
+
+/// Whether the OS is currently in dark mode, when it can be determined.
+/// Windows: AppsUseLightTheme registry value. Linux: GNOME color-scheme via
+/// gsettings, then GTK_THEME, then the KDE color scheme name.
+#[cfg(windows)]
+pub fn system_dark() -> Option<bool> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let subkey: Vec<u16> =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
+            .encode_utf16()
+            .collect();
+    let name: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
+    let mut value: u32 = 1;
+    let mut size = 4u32;
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            &mut value as *mut u32 as *mut _,
+            &mut size,
+        )
+    };
+    (rc == 0).then_some(value == 0)
+}
+
+#[cfg(target_os = "linux")]
+pub fn system_dark() -> Option<bool> {
+    if let Ok(out) = Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+    {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if text.contains("prefer-dark") {
+            return Some(true);
+        }
+        if text.contains("prefer-light") || text.contains("default") {
+            // GNOME "default" follows the GTK theme, checked below.
+            if text.contains("prefer-light") {
+                return Some(false);
+            }
+        }
+    }
+    if let Ok(gtk) = std::env::var("GTK_THEME") {
+        if gtk.to_ascii_lowercase().contains("dark") {
+            return Some(true);
+        }
+    }
+    let kdeglobals = std::env::var_os("HOME")
+        .map(|h| std::path::PathBuf::from(h).join(".config/kdeglobals"));
+    if let Some(path) = kdeglobals {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            for line in text.lines() {
+                if let Some(scheme) = line.trim().strip_prefix("ColorScheme=") {
+                    return Some(scheme.to_ascii_lowercase().contains("dark"));
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn system_dark() -> Option<bool> {
+    None
+}
+
+/// Resolve a stored theme mode ("system" | "light" | "dark") to dark or not.
+/// Unknown system preference falls back to light (the original look).
+pub fn resolve_dark(mode: &str) -> bool {
+    match mode {
+        "dark" => true,
+        "light" => false,
+        _ => system_dark().unwrap_or(false),
+    }
+}

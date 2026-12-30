@@ -100,6 +100,49 @@ impl fmt::Display for SourceMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            ThemeMode::System => "system",
+            ThemeMode::Light => "light",
+            ThemeMode::Dark => "dark",
+        }
+    }
+    fn from_str(s: &str) -> Self {
+        match s {
+            "light" => ThemeMode::Light,
+            "dark" => ThemeMode::Dark,
+            _ => ThemeMode::System,
+        }
+    }
+}
+
+impl fmt::Display for ThemeMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ThemeMode::System => "Sistem",
+            ThemeMode::Light => "Terang",
+            ThemeMode::Dark => "Gelap",
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SampleInterval(pub u64);
+
+impl fmt::Display for SampleInterval {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} detik", self.0)
+    }
+}
+
 pub enum WorkerEvent {
     Sample { sample: Sample, lhm: bool },
     LhmDone(Result<(), String>),
@@ -124,6 +167,11 @@ pub enum Message {
     CancelReset,
     ConfirmReset,
     LhmSetup,
+    ThemeSelected(ThemeMode),
+    ToggleTheme,
+    SampleIntervalSelected(SampleInterval),
+    ExportCsv,
+    KeyEvent(iced::keyboard::Event),
     CheckUpdate,
     InstallUpdate,
     OpenUrl(String),
@@ -229,23 +277,25 @@ fn tariff_label(v: f64) -> &'static str {
 
 pub fn spawn_worker(core: Shared, tx: mpsc::Sender<WorkerEvent>) {
     thread::spawn(move || loop {
-        let event = {
+        let (event, interval) = {
             let mut c = match core.lock() {
                 Ok(c) => c,
                 Err(_) => break,
             };
             let lhm = c.lhm;
-            c.poll_once().map(|sample| WorkerEvent::Sample {
+            let interval = c.config.sample_secs.clamp(1, 5);
+            let event = c.poll_once().map(|sample| WorkerEvent::Sample {
                 sample,
                 lhm: lhm || c.lhm,
-            })
+            });
+            (event, interval)
         };
         if let Some(ev) = event {
             if tx.send(ev).is_err() {
                 break;
             }
         }
-        thread::sleep(Duration::from_secs(2));
+        thread::sleep(Duration::from_secs(interval));
     });
 }
 
@@ -328,6 +378,8 @@ pub struct App {
     cpu_name: Option<String>,
     tdp_detected: Option<f64>,
     autostart: bool,
+    theme_mode: ThemeMode,
+    export_msg: Option<String>,
     reset_confirm: bool,
     update: UpdateState,
     now: i64,
@@ -351,6 +403,8 @@ impl App {
             (config, summary, history, series, c.cpu_name.clone(), c.tdp_detected)
         };
         spawn_update_check(tx.clone());
+        let theme_mode = ThemeMode::from_str(&config.theme);
+        theme::set_dark(platform::resolve_dark(theme_mode.as_str()));
         Self {
             core,
             rx,
@@ -374,6 +428,8 @@ impl App {
             series,
             samples_seen: 0,
             autostart: platform::autostart_enabled(),
+            theme_mode,
+            export_msg: None,
             reset_confirm: false,
             update: UpdateState::Checking,
             should_exit: false,
@@ -393,6 +449,7 @@ impl App {
         Subscription::batch([
             iced::time::every(Duration::from_millis(500)).map(|_| Message::Tick),
             window::close_requests().map(Message::CloseRequested),
+            iced::keyboard::listen().map(Message::KeyEvent),
         ])
     }
 
@@ -509,6 +566,8 @@ impl App {
             source: self.form.source.as_str().to_string(),
             manual_w: parse_num(&self.form.manual),
             tdp_auto: self.form.tdp_auto,
+            theme: self.config.theme.clone(),
+            sample_secs: self.config.sample_secs,
         };
         let result = {
             let mut c = self.core.lock().unwrap();
@@ -531,6 +590,45 @@ impl App {
                 self.form.invalid = field;
                 self.form.msg_ok = false;
                 self.form.msg = display;
+            }
+        }
+    }
+
+    fn apply_theme(&mut self, mode: ThemeMode) {
+        self.theme_mode = mode;
+        theme::set_dark(platform::resolve_dark(mode.as_str()));
+        let mut cfg = self.config.clone();
+        cfg.theme = mode.as_str().to_string();
+        let mut c = self.core.lock().unwrap();
+        if c.save_config(cfg.clone()).is_ok() {
+            self.config = cfg;
+        }
+    }
+
+    fn export_csv(&mut self) {
+        if self.history.is_empty() {
+            self.export_msg = Some("Belum ada riwayat untuk diekspor.".to_string());
+            return;
+        }
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(std::path::PathBuf::from);
+        let Some(home) = home else {
+            self.export_msg = Some("Folder home tidak ditemukan.".to_string());
+            return;
+        };
+        let downloads = home.join("Downloads");
+        let dir = if downloads.is_dir() { downloads } else { home };
+        let name = format!(
+            "pc-power-monitor-riwayat-{}.csv",
+            Local::now().format("%Y%m%d")
+        );
+        let path = dir.join(&name);
+        match std::fs::write(&path, calc::history_csv(&self.history)) {
+            Ok(()) => {
+                self.export_msg = Some(format!("Tersimpan: {}", path.display()));
+            }
+            Err(e) => {
+                self.export_msg = Some(format!("Gagal ekspor: {e}"));
             }
         }
     }
@@ -668,6 +766,55 @@ impl App {
                 }
                 Task::none()
             }
+            Message::ThemeSelected(mode) => {
+                self.apply_theme(mode);
+                Task::none()
+            }
+            Message::ToggleTheme => {
+                let next = if theme::is_dark() {
+                    ThemeMode::Light
+                } else {
+                    ThemeMode::Dark
+                };
+                self.apply_theme(next);
+                Task::none()
+            }
+            Message::SampleIntervalSelected(interval) => {
+                let mut cfg = self.config.clone();
+                cfg.sample_secs = interval.0;
+                let mut c = self.core.lock().unwrap();
+                if c.save_config(cfg.clone()).is_ok() {
+                    self.config = cfg;
+                }
+                Task::none()
+            }
+            Message::ExportCsv => {
+                self.export_csv();
+                Task::none()
+            }
+            Message::KeyEvent(event) => {
+                if let iced::keyboard::Event::KeyPressed { key, modifiers, .. } = event {
+                    if modifiers.control() || modifiers.command() {
+                        if let iced::keyboard::Key::Character(c) = key.as_ref() {
+                            match c {
+                                "1" => self.tab = Tab::Monitor,
+                                "2" => self.tab = Tab::History,
+                                "3" => self.tab = Tab::Settings,
+                                "d" | "D" => {
+                                    let next = if theme::is_dark() {
+                                        ThemeMode::Light
+                                    } else {
+                                        ThemeMode::Dark
+                                    };
+                                    self.apply_theme(next);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                Task::none()
+            }
             Message::CheckUpdate => {
                 if !matches!(self.update, UpdateState::Checking) {
                     self.update = UpdateState::Checking;
@@ -716,8 +863,8 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_| container::Style {
-                background: Some(theme::BG.into()),
-                text_color: Some(theme::INK),
+                background: Some(theme::bg().into()),
+                text_color: Some(theme::ink()),
                 ..Default::default()
             })
             .into()
@@ -758,11 +905,11 @@ impl App {
             text("PC POWER MONITOR")
                 .size(24)
                 .font(theme::display())
-                .color(theme::PAPER),
+                .color(theme::on_accent()),
             text("/ STRUK LISTRIK")
                 .size(24)
                 .font(theme::heading())
-                .color(theme::BLUE_SOFT),
+                .color(theme::topbar_soft()),
         ]
         .spacing(8)
         .align_y(Vertical::Center);
@@ -793,7 +940,7 @@ impl App {
             }
             UpdateState::Downloading(_) => {
                 right = right.push(
-                    container(text("MENGUNDUH UPDATE…").size(10).font(theme::mono()).color(theme::PAPER))
+                    container(text("MENGUNDUH UPDATE…").size(10).font(theme::mono()).color(theme::on_accent()))
                         .padding([6, 9])
                         .style(theme::pill),
                 );
@@ -801,7 +948,17 @@ impl App {
             _ => {}
         }
         right = right.push(
-            container(text(self.status_label()).size(11).font(theme::mono()).color(theme::PAPER))
+            button(
+                text(if theme::is_dark() { "TERANG" } else { "GELAP" })
+                    .size(10)
+                    .font(theme::mono()),
+            )
+            .padding([6, 9])
+            .style(|th, st| theme::btn_tab(th, st, false))
+            .on_press(Message::ToggleTheme),
+        );
+        right = right.push(
+            container(text(self.status_label()).size(11).font(theme::mono()).color(theme::on_accent()))
                 .padding([6, 10])
                 .style(theme::pill),
         );
@@ -828,12 +985,12 @@ impl App {
                 })
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::muted2()),
                 Space::new().width(Length::Fill),
                 text(format!("MIT · v{VERSION}"))
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::muted2()),
             ]
             .width(Length::Fill),
         )
@@ -863,11 +1020,11 @@ impl App {
     fn receipt_line<'a>(label: String, value: String) -> Element<'a, Message> {
         container(
             row![
-                text(label).size(11).font(theme::mono()).color(theme::INK),
-                crate::ui::dots(theme::DIM)
+                text(label).size(11).font(theme::mono()).color(theme::ink()),
+                crate::ui::dots(theme::dim())
                     .width(Length::Fill)
                     .height(2),
-                text(value).size(17).font(theme::heading()).color(theme::INK),
+                text(value).size(17).font(theme::heading()).color(theme::ink()),
             ]
             .spacing(6)
             .align_y(Vertical::Bottom)
@@ -897,12 +1054,12 @@ impl App {
                 text("STRUK PEMAKAIAN LISTRIK")
                     .size(26)
                     .font(theme::display())
-                    .color(theme::INK)
+                    .color(theme::ink())
                     .center(),
                 text(format!("PC POWER MONITOR · {}", date_time(self.now)))
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED)
+                    .color(theme::muted())
                     .center(),
             ]
             .spacing(2),
@@ -951,7 +1108,7 @@ impl App {
                             text(msg)
                                 .size(10)
                                 .font(theme::mono())
-                                .color(theme::RED_DARK)
+                                .color(theme::warn_text())
                                 .width(Length::Fill),
                             btn
                         ]
@@ -974,8 +1131,8 @@ impl App {
                 text(numeral)
                     .size(98)
                     .font(theme::display())
-                    .color(theme::INK),
-                text("W").size(98).font(theme::display()).color(theme::BLUE),
+                    .color(theme::ink()),
+                text("W").size(98).font(theme::display()).color(theme::blue()),
             ]
             .spacing(8)
             .align_y(Vertical::Bottom),
@@ -987,13 +1144,13 @@ impl App {
                 text("DAYA SAAT INI")
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED)
+                    .color(theme::muted())
                     .center(),
                 hero_num,
                 text(format!("{per_hour} / jam · {per_day} / hari"))
                     .size(26)
                     .font(theme::display())
-                    .color(theme::RED)
+                    .color(theme::red())
                     .center(),
             ]
             .spacing(0),
@@ -1040,9 +1197,9 @@ impl App {
         };
         let total_row = |label: String, value: String| -> Element<'_, Message> {
             row![
-                text(label).size(11).font(theme::mono()).color(theme::INK),
+                text(label).size(11).font(theme::mono()).color(theme::ink()),
                 Space::new().width(Length::Fill),
-                text(value).size(18).font(theme::heading()).color(theme::INK),
+                text(value).size(18).font(theme::heading()).color(theme::ink()),
             ]
             .width(Length::Fill)
             .into()
@@ -1060,39 +1217,39 @@ impl App {
                 .height(1)
                 .width(Length::Fill)
                 .style(|_| container::Style {
-                    background: Some(theme::INK.into()),
+                    background: Some(theme::ink().into()),
                     ..Default::default()
                 }),
             row![
                 text("Rata-rata / puncak")
                     .size(11)
                     .font(theme::mono())
-                    .color(theme::INK),
+                    .color(theme::ink()),
                 Space::new().width(Length::Fill),
-                text(avg_peak).size(22).font(theme::display()).color(theme::BLUE),
+                text(avg_peak).size(22).font(theme::display()).color(theme::blue()),
             ]
             .width(Length::Fill),
         ]
         .spacing(4)
         .padding(pad(9.0, 0.0, 0.0, 0.0));
 
-        let mut body = column![rhead, crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2)];
+        let mut body = column![rhead, crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2)];
         if let Some(w) = warn {
             body = body.push(w);
         }
         body = body
             .push(hero)
-            .push(crate::ui::dashed::<Message>(theme::INK, 1.0).width(Length::Fill).height(1))
+            .push(crate::ui::dashed::<Message>(theme::ink(), 1.0).width(Length::Fill).height(1))
             .push(lines)
-            .push(crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2))
+            .push(crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2))
             .push(totals)
             .push(Space::new().height(Length::Fill))
-            .push(crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2))
+            .push(crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2))
             .push(
                 text("TERIMA KASIH · DATA TERSIMPAN LOKAL · MIT")
                     .size(9)
                     .font(theme::mono())
-                    .color(theme::MUTED2)
+                    .color(theme::muted2())
                     .center(),
             )
             .push(Space::new().height(8));
@@ -1129,7 +1286,7 @@ impl App {
             text(format!("DAYA {}", self.range.label()))
                 .size(22)
                 .font(theme::display())
-                .color(theme::BLUE),
+                .color(theme::blue()),
             Space::new().width(Length::Fill),
             container(
                 row![
@@ -1161,20 +1318,23 @@ impl App {
         let mut col = column![text("RIWAYAT HARIAN")
             .size(18)
             .font(theme::display())
-            .color(theme::BLUE)]
+            .color(theme::blue())]
         .spacing(0);
         if self.history.is_empty() {
             col = col.push(
-                text("Belum ada data harian. Pemakaian tercatat otomatis tiap 2 detik dan disimpan 90 hari.")
+                text(format!(
+                        "Belum ada data harian. Pemakaian tercatat otomatis tiap {} detik dan disimpan 90 hari.",
+                        self.config.sample_secs
+                    ))
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::muted2()),
             );
         } else {
             for (i, r) in self.history.iter().take(3).enumerate() {
                 if i > 0 {
                     col = col.push(
-                        crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                        crate::ui::dashed_custom::<Message>(theme::dim(), 1.0, 1.0, 2.0)
                             .width(Length::Fill)
                             .height(1),
                     );
@@ -1185,7 +1345,7 @@ impl App {
                             text(date_ddmm(&r.date))
                                 .size(11)
                                 .font(theme::mono())
-                                .color(theme::MUTED3)
+                                .color(theme::muted3())
                                 .width(70),
                             text(format!(
                                 "{} kWh · {} W rata-rata",
@@ -1194,12 +1354,12 @@ impl App {
                             ))
                             .size(11)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(Length::Fill),
                             text(calc::format_rupiah(r.cost))
                                 .size(16)
                                 .font(theme::heading())
-                                .color(theme::RED),
+                                .color(theme::red()),
                         ]
                         .spacing(8)
                         .align_y(Vertical::Center)
@@ -1227,7 +1387,7 @@ impl App {
         let card = |label: &'static str, value: String, color: iced::Color| -> Element<'_, Message> {
             container(
                 column![
-                    text(label).size(9).font(theme::mono()).color(theme::MUTED),
+                    text(label).size(9).font(theme::mono()).color(theme::muted()),
                     text(value).size(24).font(theme::display()).color(color),
                 ]
                 .spacing(2),
@@ -1238,9 +1398,9 @@ impl App {
             .into()
         };
         row![
-            card("HARI INI", calc::format_rupiah(s.today_cost), theme::BLUE),
-            card("BULAN INI", calc::format_rupiah(s.month_cost), theme::INK),
-            card("PUNCAK", peak, theme::RED),
+            card("HARI INI", calc::format_rupiah(s.today_cost), theme::blue()),
+            card("BULAN INI", calc::format_rupiah(s.month_cost), theme::ink()),
+            card("PUNCAK", peak, theme::red()),
         ]
         .spacing(10)
         .width(Length::Fill)
@@ -1254,23 +1414,28 @@ impl App {
                 text("RIWAYAT HARIAN · 90 HARI")
                     .size(22)
                     .font(theme::display())
-                    .color(theme::BLUE),
+                    .color(theme::blue()),
                 Space::new().width(Length::Fill),
                 text(format!("{total} hari tercatat"))
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED),
+                    .color(theme::muted()),
+                button(text("EKSPOR CSV").size(10).font(theme::mono()))
+                    .padding([6, 10])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::ExportCsv),
             ]
+            .spacing(10)
             .align_y(Vertical::Center),
-            crate::ui::dashed::<Message>(theme::INK, 2.0)
+            crate::ui::dashed::<Message>(theme::ink(), 2.0)
                 .width(Length::Fill)
                 .height(2),
             row![
-                text("TANGGAL").size(10).font(theme::mono()).color(theme::MUTED).width(120),
-                text("kWh").size(10).font(theme::mono()).color(theme::MUTED).width(Length::Fill),
-                text("BIAYA").size(10).font(theme::mono()).color(theme::MUTED).width(Length::Fill),
-                text("RATA-RATA").size(10).font(theme::mono()).color(theme::MUTED).width(120),
-                text("PUNCAK").size(10).font(theme::mono()).color(theme::MUTED).width(120),
+                text("TANGGAL").size(10).font(theme::mono()).color(theme::muted()).width(120),
+                text("kWh").size(10).font(theme::mono()).color(theme::muted()).width(Length::Fill),
+                text("BIAYA").size(10).font(theme::mono()).color(theme::muted()).width(Length::Fill),
+                text("RATA-RATA").size(10).font(theme::mono()).color(theme::muted()).width(120),
+                text("PUNCAK").size(10).font(theme::mono()).color(theme::muted()).width(120),
             ]
             .padding([8, 0]),
         ]
@@ -1278,16 +1443,19 @@ impl App {
 
         if self.history.is_empty() {
             col = col.push(Space::new().height(14)).push(
-                text("Belum ada data harian. Pemakaian tercatat otomatis tiap 2 detik dan disimpan 90 hari.")
+                text(format!(
+                        "Belum ada data harian. Pemakaian tercatat otomatis tiap {} detik dan disimpan 90 hari.",
+                        self.config.sample_secs
+                    ))
                     .size(12)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::muted2()),
             );
         } else {
             for (i, r) in self.history.iter().enumerate() {
                 if i > 0 {
                     col = col.push(
-                        crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                        crate::ui::dashed_custom::<Message>(theme::dim(), 1.0, 1.0, 2.0)
                             .width(Length::Fill)
                             .height(1),
                     );
@@ -1297,27 +1465,27 @@ impl App {
                         text(date_ddmm_yyyy(&r.date))
                             .size(11)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(120),
                         text(calc::format_number(r.kwh, 3))
                             .size(11)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(Length::Fill),
                         text(calc::format_rupiah(r.cost))
                             .size(16)
                             .font(theme::heading())
-                            .color(theme::RED)
+                            .color(theme::red())
                             .width(Length::Fill),
                         text(format!("{} W", calc::format_number(r.avg_w.round(), 0)))
                             .size(11)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(120),
                         text(format!("{} W", calc::format_number(r.max_w.round(), 0)))
                             .size(11)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(120),
                     ]
                     .align_y(Vertical::Center)
@@ -1326,6 +1494,15 @@ impl App {
             }
         }
 
+        if let Some(msg) = &self.export_msg {
+            col = col.push(
+                text(msg.clone())
+                    .size(11)
+                    .font(theme::mono())
+                    .color(theme::blue())
+                    .width(Length::Fill),
+            );
+        }
         scrollable(container(container(col).padding(16).style(theme::panel)).padding([14, 22]))
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1357,7 +1534,7 @@ impl App {
                         text(format!("VERSI BARU TERSEDIA · v{}", release.version))
                             .size(12)
                             .font(theme::mono())
-                            .color(theme::RED_DARK),
+                            .color(theme::warn_text()),
                         Space::new().width(Length::Fill),
                         actions,
                     ]
@@ -1376,7 +1553,7 @@ impl App {
                         text("Hapus semua history pemakaian? Pengaturan tetap disimpan.")
                             .size(12)
                             .font(theme::mono())
-                            .color(theme::INK)
+                            .color(theme::ink())
                             .width(Length::Fill),
                         button(text("BATAL").size(10).font(theme::mono()))
                             .padding([6, 10])
@@ -1393,9 +1570,9 @@ impl App {
                 .padding(12)
                 .width(Length::Fill)
                 .style(|_| container::Style {
-                    background: Some(theme::PAPER.into()),
-                    border: iced::Border::default().color(theme::RED).width(1.0),
-                    text_color: Some(theme::INK),
+                    background: Some(theme::surface().into()),
+                    border: iced::Border::default().color(theme::red()).width(1.0),
+                    text_color: Some(theme::ink()),
                     ..Default::default()
                 }),
             );
@@ -1465,20 +1642,61 @@ impl App {
             .text_size(12)
             .font(theme::mono())
             .style(theme::checkbox_style);
+        let theme_field = field(
+            "Tema",
+            pick_list(
+                vec![ThemeMode::System, ThemeMode::Light, ThemeMode::Dark],
+                Some(self.theme_mode),
+                Message::ThemeSelected,
+            )
+            .font(theme::mono())
+            .text_size(13)
+            .padding(8)
+            .width(Length::Fill)
+            .style(theme::pick)
+            .menu_style(theme::pick_menu),
+        );
+        let interval_field = field(
+            "Interval sampel",
+            pick_list(
+                vec![SampleInterval(1), SampleInterval(2), SampleInterval(5)],
+                Some(SampleInterval(self.config.sample_secs)),
+                Message::SampleIntervalSelected,
+            )
+            .font(theme::mono())
+            .text_size(13)
+            .padding(8)
+            .width(Length::Fill)
+            .style(theme::pick)
+            .menu_style(theme::pick_menu),
+        );
+        col = col.push(card_section(
+            "TAMPILAN & SAMPEL",
+            column![
+                row![theme_field, interval_field].spacing(12),
+                text("Tema Sistem mengikuti mode gelap/terang OS. Tombol GELAP/TERANG di bar atas dan Ctrl+D mengganti tema seketika. Interval sampel yang lebih rapat memberi grafik lebih halus dengan file history lebih besar. Pintasan: Ctrl+1 Pantau, Ctrl+2 Riwayat, Ctrl+3 Pengaturan.")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted2())
+                    .width(Length::Fill),
+            ]
+            .spacing(12),
+        ));
+
         col = col.push(card_section(
             "TARIF & PERHITUNGAN",
             column![
                 row![tariff_field, preset_field].spacing(12),
                 row![baseline_field, tdp_field].spacing(12),
                 tdp_auto_box,
-                text(tdp_hint).size(10).font(theme::mono()).color(theme::MUTED2),
-                crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                text(tdp_hint).size(10).font(theme::mono()).color(theme::muted2()),
+                crate::ui::dashed_custom::<Message>(theme::dim(), 1.0, 1.0, 2.0)
                     .width(Length::Fill)
                     .height(1),
                 text("Baseline (W) — daya komponen yang tidak diukur sensor: motherboard, RAM, SSD/HDD, fan, dan kerugian PSU. Selalu ditambahkan ke total (total = CPU + GPU + baseline). Default 50 W. Kalibrasi dengan watt meter stopkontak saat idle: baseline = watt dinding − CPU − GPU.")
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2)
+                    .color(theme::muted2())
                     .width(Length::Fill),
                 text(if cfg!(windows) {
                     "TDP CPU (W) — batas daya CPU. Hanya dipakai saat LHM mati untuk estimasi: CPU ≈ beban CPU × TDP. Saat LHM live, watt CPU diambil dari sensor CPU Package Power dan TDP diabaikan."
@@ -1487,7 +1705,7 @@ impl App {
                 })
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2)
+                    .color(theme::muted2())
                     .width(Length::Fill),
             ]
             .spacing(12),
@@ -1548,8 +1766,8 @@ impl App {
             text("Watt manual aktif hanya pada mode Manual (watt tetap).")
                 .size(10)
                 .font(theme::mono())
-                .color(theme::MUTED2),
-            crate::ui::dashed::<Message>(theme::DIM, 1.0)
+                .color(theme::muted2()),
+            crate::ui::dashed::<Message>(theme::dim(), 1.0)
                 .width(Length::Fill)
                 .height(1),
             actions,
@@ -1560,24 +1778,24 @@ impl App {
                 text(self.form.msg.clone())
                     .size(12)
                     .font(theme::mono())
-                    .color(if self.form.msg_ok { theme::BLUE } else { theme::RED }),
+                    .color(if self.form.msg_ok { theme::blue() } else { theme::red() }),
             );
         }
         col = col.push(card_section("SUMBER DAYA", source_col));
 
         let (status_text, status_color) = match &self.update {
-            UpdateState::Checking => ("Memeriksa update…".to_string(), theme::MUTED),
-            UpdateState::UpToDate(v) => (format!("Sudah versi terbaru (v{v})."), theme::BLUE),
+            UpdateState::Checking => ("Memeriksa update…".to_string(), theme::muted()),
+            UpdateState::UpToDate(v) => (format!("Sudah versi terbaru (v{v})."), theme::blue()),
             UpdateState::Available { release } => (
                 format!("Versi baru tersedia: v{}.", release.version),
-                theme::RED,
+                theme::red(),
             ),
-            UpdateState::Downloading(v) => (format!("Mengunduh versi v{v}…"), theme::BLUE),
-            UpdateState::Failed(e) => (e.clone(), theme::RED),
+            UpdateState::Downloading(v) => (format!("Mengunduh versi v{v}…"), theme::blue()),
+            UpdateState::Failed(e) => (e.clone(), theme::red()),
         };
         let mut update_row = row![
-            text("Versi terpasang").size(11).font(theme::mono()).color(theme::MUTED),
-            text(format!("v{VERSION}")).size(12).font(theme::mono()).color(theme::INK),
+            text("Versi terpasang").size(11).font(theme::mono()).color(theme::muted()),
+            text(format!("v{VERSION}")).size(12).font(theme::mono()).color(theme::ink()),
             Space::new().width(Length::Fill),
             button(text("CEK UPDATE").size(10).font(theme::mono()))
                 .padding([6, 12])
@@ -1613,7 +1831,7 @@ impl App {
                 text("Cek update memakai GitHub Releases API.")
                     .size(10)
                     .font(theme::mono())
-                    .color(theme::MUTED2),
+                    .color(theme::muted2()),
             ]
             .spacing(10),
         ));
@@ -1652,7 +1870,7 @@ fn field<'a>(
     control: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     column![
-        text(label).size(10).font(theme::mono()).color(theme::MUTED),
+        text(label).size(10).font(theme::mono()).color(theme::muted()),
         control.into(),
     ]
     .spacing(5)
@@ -1666,8 +1884,8 @@ fn card_section<'a>(
 ) -> Element<'a, Message> {
     container(
         column![
-            text(title).size(18).font(theme::display()).color(theme::BLUE),
-            crate::ui::dashed::<Message>(theme::INK, 2.0)
+            text(title).size(18).font(theme::display()).color(theme::blue()),
+            crate::ui::dashed::<Message>(theme::ink(), 2.0)
                 .width(Length::Fill)
                 .height(2),
             content.into(),

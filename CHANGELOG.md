@@ -4,6 +4,19 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.6.2] - 2026-12-31
+
+### Added
+- **Mode gelap**: tema Sistem/Terang/Gelap di Pengaturan (Sistem mengikuti OS: registry Windows, `gsettings`/GTK/KDE di Linux), tombol **GELAP/TERANG** di bar atas, pintasan **Ctrl+D**. Pilihan tersimpan di `config.json` (`theme`).
+- **Interval sampel** 1/2/5 detik di Pengaturan (`sampleSecs`), berlaku seketika.
+- **Ekspor CSV** riwayat harian dari tab Riwayat ke folder Downloads (pemisah `;`, desimal koma untuk Excel/LibreOffice Indonesia).
+- Pintasan keyboard: **Ctrl+1** Pantau, **Ctrl+2** Riwayat, **Ctrl+3** Pengaturan, **Ctrl+D** tema.
+- `--help` dan `--version` di baris perintah.
+- README diperbarui: cara install dan uninstall lengkap untuk Linux (.deb/.rpm/.pkg.tar.zst) dan Windows, screenshot terang/gelap.
+
+### Fixed
+- Sampel estimasi pertama tidak lagi melonjak (beban CPU awal dihitung dari interval startup beberapa milidetik); sampel pertama kini melaporkan beban 0.
+
 ## [0.6.1] - 2026-12-31
 
 ### Added
