@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../src/calc.js');
+const C = require('../renderer/calc.js');
 
 const HOUR = 3600 * 1000;
 const local = (y, mo, d, h = 12, mi = 0) => new Date(y, mo - 1, d, h, mi, 0, 0).getTime();

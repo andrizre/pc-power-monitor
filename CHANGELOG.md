@@ -4,6 +4,17 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.3.0] - 2026-12-30
+
+### Changed
+- Rewrite dari Electron ke **Tauri 2** (backend Rust di `src-tauri/src/main.rs`, frontend tetap HTML/CSS/JS di `renderer/`). Exe portable 9,4 MB (sebelumnya 89,5 MB); RAM private total ~232 MB (sebelumnya ~276 MB).
+- Sensor, store, kalkulasi, tray, autostart, single-instance, dan IPC sekarang di Rust. Data tetap di `%APPDATA%\pc-power-monitor\` (history & config lama terbaca).
+- LHM dicek tiap sampel (tidak perlu restart app kalau LHM baru dinyalakan).
+- Panduan pasang LHM bergambar: [docs/lhm-setup.md](docs/lhm-setup.md).
+
+### Fixed
+- Grafik 24 jam tidak tergambar saat sampel banyak (downsampling bikin jarak antar titik > batas gap 30 detik sehingga tiap segmen di-flush sendiri).
+
 ## [0.2.0] - 2026-12-30
 
 ### Changed

@@ -106,7 +106,6 @@
     }
 
     // line + area, break on null
-    const step = state.range === '7d' ? 1 : Math.max(1, Math.floor(pts.length / Math.max(1, pw * 1.5)));
     let seg = [];
     const flush = () => {
       if (!seg.length) return;
@@ -122,7 +121,7 @@
     };
     const maxGap = state.range === '7d' ? 3600000 * 1.5 : 30000;
     let lastT = null;
-    for (let i = 0; i < pts.length; i += (i === pts.length - 1 ? 1 : step)) {
+    for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (p.w === null || p.w === undefined) { flush(); lastT = null; continue; }
       if (lastT !== null && p.t - lastT > maxGap) flush();

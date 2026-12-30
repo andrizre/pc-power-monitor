@@ -1,6 +1,6 @@
 # PC Power Monitor
 
-Aplikasi desktop Windows (Electron) untuk memantau konsumsi daya PC secara realtime, lengkap dengan grafik, summary biaya listrik, dan history harian.
+Aplikasi desktop Windows (Tauri 2: backend Rust + WebView2) untuk memantau konsumsi daya PC secara realtime, lengkap dengan grafik, summary biaya listrik, dan history harian.
 
 ## Fitur
 
@@ -13,26 +13,30 @@ Aplikasi desktop Windows (Electron) untuk memantau konsumsi daya PC secara realt
 
 ## Prasyarat
 
-- Windows 10/11 x64.
-- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) jalan sebagai admin dengan **Options → Remote Web Server → Run** (port 8085) untuk membaca CPU package power. Tanpa ini, CPU diestimasi dari beban × TDP.
+- Windows 10/11 x64 + WebView2 Runtime (sudah ada di Windows 11).
+- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) jalan sebagai admin dengan **Options → Remote Web Server → Run** (port 8085) untuk membaca CPU package power. Tanpa ini, CPU diestimasi dari beban × TDP. Panduan bergambar: [docs/lhm-setup.md](docs/lhm-setup.md).
 - GPU NVIDIA + `nvidia-smi` di PATH untuk daya GPU asli (tanpa itu GPU = 0).
 
 ## Pakai
 
-Double-click `dist/PC Power Monitor 0.1.0.exe` (portable, tidak perlu install).
+Double-click `dist/PC Power Monitor 0.3.0.exe` (portable, tidak perlu install). Butuh WebView2 Runtime.
 
 ## Development
 
 ```bash
 npm install
-npm start      # jalankan app
-npm test       # test logika (node --test)
-npx electron-builder --win portable   # build exe
+npm run dev          # tauri dev
+npm run build        # tauri build (installer NSIS di src-tauri/target/release/bundle)
+npm test             # test logika calc (node --test)
+cargo test --manifest-path src-tauri/Cargo.toml   # test backend Rust
+cargo build --release --manifest-path src-tauri/Cargo.toml   # exe portable: src-tauri/target/release/pc-power-monitor.exe
 ```
+
+Frontend ada di `renderer/` (HTML/CSS/JS yang sama dengan versi Electron), backend di `src-tauri/src/main.rs` (sensor, store, kalkulasi, tray, autostart, IPC).
 
 ## Data
 
-Disimpan di `%APPDATA%\pc-power-monitor\`:
+Disimpan di `%APPDATA%\pc-power-monitor\` (sama dengan versi Electron, history lama tetap terbaca):
 - `history.jsonl` — satu baris `{t, w, cpu, gpu}` per sampel 2 detik.
 - `config.json` — tarif, baseline, TDP, sumber, watt manual.
 
@@ -47,21 +51,17 @@ Disimpan di `%APPDATA%\pc-power-monitor\`:
 
 Diukur 2026-12-30 di i5-10400F (12 thread), 24 GB RAM, Windows 11, app jalan di background (sampel 2 detik, sumber `Sensor (LHM)`), rata-rata 10 detik idle:
 
-| Proses | CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) |
-|---|---:|---:|---:|---:|
-| PC Power Monitor (5 proses Electron) | 0,05–0,2% | 0,6–2,3% | ~276 MB | ~920 MB |
-| LibreHardwareMonitor (default semua sensor, interval 1 detik) | 0,27–0,35% | 3–4% | ~203 MB | ~156 MB |
-| LibreHardwareMonitor (hanya CPU, interval 2 detik) | 0,01% | 0,15% | ~26 MB | ~84 MB |
+| Proses | CPU (% total) | CPU (% 1 core) | RAM (private) | RAM (working set) | Exe |
+|---|---:|---:|---:|---:|---:|
+| PC Power Monitor 0.3.0 (Tauri: main + 6 proses WebView2) | 0,10% | 1,25% | ~232 MB | ~378 MB | 9,4 MB |
+| — proses utama Rust saja | | | ~7–8 MB | ~35–37 MB | |
+| PC Power Monitor 0.2.0 (Electron, 5 proses) — historis | 0,05–0,2% | 0,6–2,3% | ~276 MB | ~920 MB | 89,5 MB |
+| LibreHardwareMonitor (default semua sensor, interval 1 detik) | 0,27–0,35% | 3–4% | ~203 MB | ~156 MB | |
+| LibreHardwareMonitor (hanya CPU, interval 2 detik) | 0,01% | 0,15% | ~26 MB | ~84 MB | |
 
-### Ringankan LibreHardwareMonitor
-
-App hanya butuh `CPU Package` (watt) dari LHM — GPU sudah dari `nvidia-smi`, RAM tidak dipakai. Di menu **Options** LHM:
-- Matikan semua kategori kecuali **CPU**: Motherboard, Memory, GPU, Storage, Network, PSU, Battery, Fan Controller, Power Monitor.
-- **Update Interval → 2 seconds** (default 1 detik; app sampel tiap 2 detik).
-- Efek terukur: RAM private 203 → 26 MB, CPU 3–4% → 0,15% (1 core), `data.json` 168 → 12,6 KB.
-
+- Di Tauri, sebagian besar RAM ada di proses WebView2 (runtime bersama Windows), bukan di proses Rust. Exe 9,5× lebih kecil; RAM private total ~16% lebih hemat dari Electron.
 - Working set dijumlah antar proses bisa dobel (memori bersama dihitung per proses); private bytes lebih dekat ke RAM nyata.
-- LHM lebih berat dari app-nya sendiri karena membaca semua sensor (CPU, GPU, disk, network) tiap ~1 detik. Kalau cuma butuh CPU Package, sensor lain bisa dimatikan di LHM.
+- LHM lebih berat dari app-nya sendiri karena membaca semua sensor (CPU, GPU, disk, network) tiap ~1 detik. Kalau cuma butuh CPU Package, sensor lain bisa dimatikan di LHM (lihat [docs/lhm-setup.md](docs/lhm-setup.md) langkah 7).
 - Disk: `history.jsonl` ~51 byte/sampel → ~2,1 MB/hari (sampel 2 detik nonstop) → maksimal ~190 MB setelah retensi 90 hari.
 - App tidak menyimpan data di luar `%APPDATA%\pc-power-monitor\`.
 

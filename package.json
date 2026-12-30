@@ -1,31 +1,14 @@
 {
   "name": "pc-power-monitor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Monitor PC power usage realtime, grafik, summary biaya listrik, history",
-  "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "dev": "tauri dev",
+    "build": "tauri build",
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
-    "electron": "^38.0.0",
-    "electron-builder": "^26.0.0"
-  },
-  "build": {
-    "appId": "com.harit.pcpower",
-    "productName": "PC Power Monitor",
-    "files": [
-      "main.js",
-      "preload.js",
-      "src/**",
-      "renderer/**",
-      "build/icon.ico",
-      "package.json"
-    ],
-    "win": {
-      "target": "portable",
-      "icon": "build/icon.ico"
-    }
+    "@tauri-apps/cli": "^2.13.1"
   }
 }
