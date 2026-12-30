@@ -2,6 +2,10 @@
 
 Aplikasi desktop Windows (Tauri 2: backend Rust + WebView2) untuk memantau konsumsi daya PC secara realtime, lengkap dengan grafik, summary biaya listrik, dan history harian.
 
+## Download
+
+Unduh exe portable terbaru di [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest) (`PC-Power-Monitor-0.4.0.exe`, ~9,5 MB).
+
 ## Fitur
 
 - Daya realtime tiap 2 detik: CPU package power (LibreHardwareMonitor), GPU power (`nvidia-smi`), baseline komponen lain.
