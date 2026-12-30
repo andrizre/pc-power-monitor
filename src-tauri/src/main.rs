@@ -274,6 +274,47 @@ fn prune_older_than(dir: &Path, days: i64, now: i64, samples: &mut Vec<Sample>) 
     let _ = fs::write(dir.join("history.jsonl"), body);
 }
 
+// ---------- LHM setup ----------
+
+const LHM_DIR: &str = r"C:\Tools\LibreHardwareMonitor";
+const LHM_SETUP_PS1: &str = include_str!("../lhm-setup.ps1");
+
+fn lhm_exe_path() -> PathBuf { Path::new(LHM_DIR).join("LibreHardwareMonitor.exe") }
+fn lhm_installed() -> bool { lhm_exe_path().is_file() }
+
+fn setup_error(result_text: &str) -> String {
+    let t = result_text.trim();
+    if t == "OK" || t.is_empty() { return "Pemasangan LHM gagal.".into(); }
+    t.strip_prefix("ERR:").unwrap_or(t).to_string()
+}
+
+fn run_lhm_setup() -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let tmp = std::env::temp_dir();
+    let script = tmp.join("pc-power-monitor-lhm-setup.ps1");
+    let cfg_src = tmp.join("pc-power-monitor-lhm.config");
+    let result = tmp.join("pc-power-monitor-lhm-result.txt");
+    let _ = fs::remove_file(&result);
+    let existing = fs::read_to_string(Path::new(LHM_DIR).join("LibreHardwareMonitor.config")).unwrap_or_default();
+    fs::write(&cfg_src, apply_lhm_config(&existing)).map_err(|e| e.to_string())?;
+    fs::write(&script, LHM_SETUP_PS1).map_err(|e| e.to_string())?;
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg("-ConfigSource").arg(&cfg_src)
+        .arg("-ResultFile").arg(&result)
+        .creation_flags(0x08000000)
+        .status()
+        .map_err(|e| format!("Gagal menjalankan PowerShell: {e}"))?;
+    if status.success() { return Ok(()); }
+    Err(setup_error(&fs::read_to_string(&result).unwrap_or_default()))
+}
+
+#[tauri::command]
+async fn lhm_setup() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(run_lhm_setup).await.map_err(|e| e.to_string())?
+}
+
 // ---------- sensors ----------
 
 fn parse_number_line(out: &str) -> Option<f64> {
@@ -469,6 +510,7 @@ fn meta_get(app: AppHandle, state: State<AppState>) -> Value {
     let cfg = state.config.lock().unwrap().clone();
     json!({
         "lhm": state.lhm.load(Ordering::SeqCst),
+        "lhmInstalled": lhm_installed(),
         "source": cfg.source,
         "manualW": cfg.manual_w,
         "now": now_ms(),
@@ -518,7 +560,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .manage(state)
         .invoke_handler(tauri::generate_handler![
-            config_get, config_save, summary_get, history_get, history_clear, series_get, meta_get, autostart_get, autostart_set
+            config_get, config_save, summary_get, history_get, history_clear, series_get, meta_get, autostart_get, autostart_set, lhm_setup
         ])
         .setup(|app| {
             let show_i = MenuItem::with_id(app, "show", "Tampilkan", true, None::<&str>)?;
@@ -723,5 +765,13 @@ mod tests {
         assert!(!out.contains("<add key=\"runWebServerMenuItem\" value=\"false\" />"));
         assert_eq!(out.matches("</appSettings>").count(), 1);
         assert!(out.contains("<add key=\"cpuMenuItem\" value=\"true\" />"));
+    }
+
+    #[test]
+    fn setup_error_extracts_message() {
+        assert_eq!(setup_error("ERR:Izin admin dibatalkan."), "Izin admin dibatalkan.");
+        assert_eq!(setup_error("ERR:Download LHM gagal."), "Download LHM gagal.");
+        assert_eq!(setup_error(""), "Pemasangan LHM gagal.");
+        assert_eq!(setup_error("OK"), "Pemasangan LHM gagal.");
     }
 }
