@@ -282,32 +282,63 @@ const LHM_SETUP_PS1: &str = include_str!("../lhm-setup.ps1");
 fn lhm_exe_path() -> PathBuf { Path::new(LHM_DIR).join("LibreHardwareMonitor.exe") }
 fn lhm_installed() -> bool { lhm_exe_path().is_file() }
 
-fn setup_error(result_text: &str) -> String {
-    let t = result_text.trim();
-    if t == "OK" || t.is_empty() { return "Pemasangan LHM gagal.".into(); }
-    t.strip_prefix("ERR:").unwrap_or(t).to_string()
+fn setup_result(result_text: &str) -> Result<(), String> {
+    let t = result_text.trim_start_matches('\u{feff}').trim();
+    if t == "OK" { return Ok(()); }
+    if t.is_empty() { return Err("Pemasangan LHM gagal.".into()); }
+    Err(t.strip_prefix("ERR:").unwrap_or(t).to_string())
 }
 
 fn run_lhm_setup() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) { return Err("Pemasangan LHM sedang berjalan.".into()); }
+    struct Unbusy;
+    impl Drop for Unbusy { fn drop(&mut self) { BUSY.store(false, Ordering::SeqCst); } }
+    let _unbusy = Unbusy;
+
     let tmp = std::env::temp_dir();
-    let script = tmp.join("pc-power-monitor-lhm-setup.ps1");
-    let cfg_src = tmp.join("pc-power-monitor-lhm.config");
-    let result = tmp.join("pc-power-monitor-lhm-result.txt");
+    let tag = format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+    );
+    let script = tmp.join(format!("pc-power-monitor-lhm-setup-{tag}.ps1"));
+    let cfg_src = tmp.join(format!("pc-power-monitor-lhm-{tag}.config"));
+    let result = tmp.join(format!("pc-power-monitor-lhm-{tag}.txt"));
+    let out = (|| -> Result<(), String> {
+        let existing = match fs::read_to_string(Path::new(LHM_DIR).join("LibreHardwareMonitor.config")) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("Gagal membaca config LHM: {e}")),
+        };
+        fs::write(&cfg_src, apply_lhm_config(&existing)).map_err(|e| format!("Gagal menulis config sementara: {e}"))?;
+        fs::write(&script, LHM_SETUP_PS1).map_err(|e| format!("Gagal menulis script sementara: {e}"))?;
+        let mut child = Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script)
+            .arg("-ConfigSource").arg(&cfg_src)
+            .arg("-ResultFile").arg(&result)
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Gagal menjalankan PowerShell: {e}"))?;
+        // Outer PowerShell exits right after UAC; elevated child writes $result when done.
+        let mut text = String::new();
+        for _ in 0..720 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            if let Ok(t) = fs::read_to_string(&result) {
+                if !t.trim_start_matches('\u{feff}').trim().is_empty() { text = t; break; }
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        if text.is_empty() { return Err("Waktu pemasangan LHM habis.".into()); }
+        setup_result(&text)
+    })();
+    let _ = fs::remove_file(&script);
+    let _ = fs::remove_file(&cfg_src);
     let _ = fs::remove_file(&result);
-    let existing = fs::read_to_string(Path::new(LHM_DIR).join("LibreHardwareMonitor.config")).unwrap_or_default();
-    fs::write(&cfg_src, apply_lhm_config(&existing)).map_err(|e| e.to_string())?;
-    fs::write(&script, LHM_SETUP_PS1).map_err(|e| e.to_string())?;
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&script)
-        .arg("-ConfigSource").arg(&cfg_src)
-        .arg("-ResultFile").arg(&result)
-        .creation_flags(0x08000000)
-        .status()
-        .map_err(|e| format!("Gagal menjalankan PowerShell: {e}"))?;
-    if status.success() { return Ok(()); }
-    Err(setup_error(&fs::read_to_string(&result).unwrap_or_default()))
+    out
 }
 
 #[tauri::command]
@@ -768,10 +799,12 @@ mod tests {
     }
 
     #[test]
-    fn setup_error_extracts_message() {
-        assert_eq!(setup_error("ERR:Izin admin dibatalkan."), "Izin admin dibatalkan.");
-        assert_eq!(setup_error("ERR:Download LHM gagal."), "Download LHM gagal.");
-        assert_eq!(setup_error(""), "Pemasangan LHM gagal.");
-        assert_eq!(setup_error("OK"), "Pemasangan LHM gagal.");
+    fn setup_result_reads_bom_and_status() {
+        assert_eq!(setup_result("\u{feff}OK\r\n"), Ok(()));
+        assert_eq!(setup_result("OK"), Ok(()));
+        assert_eq!(setup_result("\u{feff}ERR:Izin admin dibatalkan."), Err("Izin admin dibatalkan.".into()));
+        assert_eq!(setup_result("ERR:Download LHM gagal."), Err("Download LHM gagal.".into()));
+        assert_eq!(setup_result(""), Err("Pemasangan LHM gagal.".into()));
+        assert_eq!(setup_result("\u{feff}"), Err("Pemasangan LHM gagal.".into()));
     }
 }
