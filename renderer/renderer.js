@@ -2,6 +2,8 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const state = { config: null, range: '24h', series: [], points: [], lastSample: null, sampleCount: 0 };
+  const LHM_DEFAULT_MSG = 'LHM belum aktif — watt CPU masih estimasi.';
+  let lhmBusy = false;
 
   const pad2 = (n) => String(n).padStart(2, '0');
   const hhmm = (t) => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
@@ -15,6 +17,17 @@
     $('source-label').textContent = label;
     $('status').classList.toggle('is-estimate', meta.source !== 'manual' && !meta.lhm);
     $('status').classList.toggle('is-manual', meta.source === 'manual');
+    const showLhm = meta.source !== 'manual' && !meta.lhm;
+    $('lhm-bar').hidden = !showLhm;
+    if (!showLhm) {
+      lhmBusy = false;
+      $('lhm-bar').classList.remove('is-error');
+      $('lhm-msg').textContent = LHM_DEFAULT_MSG;
+      $('lhm-btn').disabled = false;
+      $('lhm-btn').textContent = 'Pasang LHM';
+    } else if (!lhmBusy) {
+      $('lhm-btn').textContent = meta.lhmInstalled ? 'Nyalakan LHM' : 'Pasang LHM';
+    }
   }
 
   function renderLive(s) {
@@ -239,6 +252,35 @@
       state.series = await window.api.getSeries(state.range);
       drawChart();
     });
+  });
+
+  $('lhm-btn').addEventListener('click', async () => {
+    if (lhmBusy) return;
+    lhmBusy = true;
+    const btn = $('lhm-btn'), bar = $('lhm-bar'), msg = $('lhm-msg');
+    const installing = btn.textContent === 'Pasang LHM';
+    btn.disabled = true;
+    bar.classList.remove('is-error');
+    msg.textContent = (installing ? 'Memasang LHM…' : 'Menyiapkan LHM…') + ' setujui prompt admin.';
+    btn.textContent = installing ? 'Memasang…' : 'Menyiapkan…';
+    try {
+      await window.api.setupLhm();
+      msg.textContent = 'LHM aktif. Menunggu data sensor…';
+      let meta = null;
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        meta = await window.api.getMeta();
+        if (meta.lhm) break;
+      }
+      await refreshAll();
+      if (!meta || !meta.lhm) throw new Error('LHM terpasang tapi sensor belum terdeteksi. Cek panduan LHM.');
+    } catch (e) {
+      lhmBusy = false;
+      btn.disabled = false;
+      bar.classList.add('is-error');
+      msg.textContent = String(e && e.message ? e.message : e);
+      btn.textContent = installing ? 'Pasang LHM' : 'Nyalakan LHM';
+    }
   });
 
   $('chart').addEventListener('mousemove', onHover);

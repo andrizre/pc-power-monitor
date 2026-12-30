@@ -13,6 +13,7 @@
     getAutoStart: () => invoke('autostart_get'),
     setAutoStart: (enabled) => invoke('autostart_set', { enabled }),
     clearHistory: () => invoke('history_clear'),
+    setupLhm: () => invoke('lhm_setup'),
     onSample: (cb) => listen('sample', (e) => cb(e.payload)),
   };
 })();

@@ -50,7 +50,11 @@
 
   /* Sections */
   section { padding: var(--s3) 0 28px; border-top: 1px solid var(--ink); }
-  .topbar + section { border-top: 0; padding-top: var(--s4); }
+  .topbar + section, .lhm-bar + section { border-top: 0; padding-top: var(--s4); }
+  .lhm-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s2); padding: 10px 12px 10px 16px; background: var(--paper-sunk); border-left: 3px solid var(--red); font-size: 14px; }
+  .lhm-bar p { margin: 0; }
+  .lhm-bar .btn { height: 34px; padding: 0 14px; font-size: 13px; }
+  .lhm-bar.is-error p { color: var(--red-text); }
   .sec-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
   .sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 var(--s2); color: var(--ink); }
   .sec-head .sec-title { margin: 0; }
@@ -152,6 +156,11 @@
         <span id="source-label">Memuat…</span>
       </div>
     </header>
+
+    <div class="lhm-bar" id="lhm-bar" hidden>
+      <p id="lhm-msg" role="status" aria-live="polite">LHM belum aktif — watt CPU masih estimasi.</p>
+      <button type="button" class="btn primary" id="lhm-btn">Pasang LHM</button>
+    </div>
 
     <section class="live" aria-label="Daya saat ini">
       <div>
