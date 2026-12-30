@@ -20,16 +20,13 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"
           base="${v%%-*}"
-          grep -q "^version = \"$base\"" src-tauri/Cargo.toml || { echo "Tag $GITHUB_REF_NAME != version $base in src-tauri/Cargo.toml"; exit 1; }
+          grep -q "^version = \"$base\"" Cargo.toml || { echo "Tag $GITHUB_REF_NAME != version $base in Cargo.toml"; exit 1; }
 
       - name: Test
-        shell: bash
-        run: |
-          node --test "test/*.test.js"
-          cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test
 
       - name: Build portable exe
-        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+        run: cargo build --release
 
       - name: Create GitHub Release
         shell: bash
@@ -37,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          cp "src-tauri/target/release/pc-power-monitor.exe" "PC-Power-Monitor-$v.exe"
+          cp "target/release/pc-power-monitor.exe" "PC-Power-Monitor-$v.exe"
           args=(--title "PC Power Monitor $v" --generate-notes)
           case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" "PC-Power-Monitor-$v.exe" "${args[@]}"

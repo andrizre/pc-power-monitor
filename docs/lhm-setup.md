@@ -2,7 +2,7 @@
 
 LHM dipakai **hanya** untuk membaca watt CPU (`CPU Package`). GPU tetap dari `nvidia-smi`, komponen lain pakai baseline. Tanpa LHM app tetap jalan, tapi CPU diestimasi dari beban × TDP.
 
-> **Cara cepat:** app versi 0.4.0+ bisa memasang dan menyalakan LHM sendiri. Saat status `Estimasi · LHM tidak terdeteksi`, klik **Pasang LHM** (belum terpasang) atau **Nyalakan LHM** (sudah ada) di bar bawah header, lalu setujui prompt admin. App melakukan langkah 1–7 di bawah otomatis dan mendaftarkan autostart saat login. Panduan manual di bawah tetap berlaku kalau mau atur sendiri.
+> **Cara cepat:** app versi 0.4.0+ bisa memasang dan menyalakan LHM sendiri. Saat status `Estimasi · LHM tidak terdeteksi`, klik **Pasang LHM** (belum terpasang) atau **Nyalakan LHM** (sudah ada) di kotak peringatan struk, lalu setujui prompt admin. App melakukan langkah 1–7 di bawah otomatis dan mendaftarkan autostart saat login. Panduan manual di bawah tetap berlaku kalau mau atur sendiri.
 
 - Download: [github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases)
 - Versi yang dites: **v0.9.6** ([`LibreHardwareMonitor.NET.10.zip`](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/download/v0.9.6/LibreHardwareMonitor.NET.10.zip))

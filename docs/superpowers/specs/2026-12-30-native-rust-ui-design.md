@@ -1,6 +1,6 @@
 # Rewrite UI ke Rust native (iced) — desain
 
-Tanggal: 2026-12-30 · Status: menunggu approval · Target: v0.5.0
+Tanggal: 2026-12-30 · Status: disetujui · Target: v0.5.0
 
 ## Kenapa
 
@@ -11,7 +11,8 @@ Versi sekarang (v0.4.0): backend Rust + Tauri 2, tapi UI masih HTML/CSS/JS lewat
 - Tidak ada HTML/CSS/JS/WebView di app yang dirilis. Satu binary Rust.
 - Feature parity v0.4.0: live watt 2 detik, breakdown CPU/GPU/baseline, proyeksi Rp/jam & Rp/hari, grafik 24 jam & 7 hari, ringkasan hari/bulan ini + rata-rata/puncak, history harian 90 hari + reset, pengaturan (tarif + preset PLN, baseline, TDP, sumber Auto/Manual, watt manual), autostart, tray (klik kiri toggle, menu Tampilkan/Keluar), single instance, tombol Pasang/Nyalakan LHM.
 - Data tetap di `%APPDATA%\pc-power-monitor\` — config & history lama terbaca.
-- Tampilan baru hasil alur `impeccable` (PRODUCT.md + pilih arah visual di decision page), bukan salinan 1:1 HTML lama.
+- Tampilan baru hasil alur `impeccable`: arah visual **"Struk Token PLN"** (dipilih user dari 5 sketsa di `.impeccable/mocks/decision/`, sketsa terpilih `model-pick.html`), bukan salinan 1:1 HTML lama.
+- Cek update: GitHub Releases API `https://api.github.com/repos/mharits197/pc-power-monitor/releases/latest`, bandingkan `CARGO_PKG_VERSION`; cek otomatis saat start + tombol di Pengaturan; badge/banner di top bar + Pengaturan; buka halaman rilis di browser; test unit compare versi tanpa jaringan.
 - Grafik lebih rapi: tick sumbu Y angka bulat, grid horizontal halus, area + garis, hover crosshair + tooltip, jeda data (app mati/sleep) putus, toggle 24 Jam / 7 Hari, state kosong.
 - Windows dulu (QA penuh di PC ini); arsitektur sensor disiapkan untuk Linux nanti.
 
@@ -38,7 +39,7 @@ Binary tunggal crate `pc-power-monitor` di root repo (bukan lagi di `src-tauri/`
 - `src/core/sensors.rs` — trait `Sensors` per-OS; implementasi Windows: LHM (`http://127.0.0.1:8085/data.json`, CPU Package), `nvidia-smi` (GPU), CPU load (GetSystemTimes) untuk estimasi, fallback estimasi `load × TDP`. Linux stub `None` (disiapkan, bukan diaktifkan).
 - `src/core/lhm.rs` — `apply_lhm_config`, `setup_result`, `run_lhm_setup`, script `lhm-setup.ps1` (`include_str!`) + test.
 - `src/app.rs` — iced Application: state (config, live sample, summary, history, series, range, meta, form settings, lhm bar state), `Message`, `update`, `view`, `subscription`.
-- `src/ui/` — token warna/typografi/spacing tema, widget: `chart` (canvas custom), `stat`, `table`, `settings`, `lhm_bar`, `segmented`.
+- `src/ui/` — `theme.rs` token warna/typografi/spacing tema Struk Token PLN, `chart.rs` (canvas custom: garis biru + area, garis putus rata-rata merah, hover crosshair + tooltip), `mod.rs` (canvas scallop tepi struk, garis putus, dotted leader).
 - `src/platform.rs` — tray (`tray-icon`, thread sendiri + channel ke iced), autostart (`auto-launch`), single instance (`single-instance`), helper Windows.
 
 Alur data:
@@ -50,7 +51,8 @@ Alur data:
 ## UI/UX
 
 - Mode: **Operate** (app desktop yang dipakai berulang, dibaca sekilas).
-- Arah visual & token final ditentukan lewat alur `impeccable` (init PRODUCT.md → concept-seed → user pilih di decision page → DESIGN.md). Tidak ada kode UI sebelum pilihan itu terkunci.
+- Arah visual: **Struk Token PLN** — kertas hangat `#E9E6DC`, struk `#F7F5EE` bertepi scallop, biru PLN `#0E3A8C` untuk top bar/grafik/judul, merah `#D62828` untuk rupiah/peringatan/garis rata-rata, font Barlow Condensed + Share Tech Mono. Token lengkap di `DESIGN.md` + `.impeccable/design.json`.
+- Layout: top bar biru + garis merah 4px, kolom struk 392px (header, kotak peringatan + tombol LHM, hero watt 98px, garis putus-putus, dotted leader CPU/GPU/baseline/tarif, total, footer) dan kolom kanan (grafik, riwayat harian 3 baris, 3 kartu ringkasan Hari Ini/Bulan Ini/Puncak). Tab Riwayat dan Pengaturan memakai bahasa visual yang sama.
 - Struktur informasi dipertahankan (bukan disalin): status pill + bar LHM, hero watt + proyeksi biaya, grafik daya (24 Jam / 7 Hari), ringkasan 4 stat, tabel history harian, form pengaturan, footer data path + lisensi.
 - Jendela: 1100×760, minimum ~880×600, ikon app sama (`icons/icon.ico`/`png`), close → sembunyi ke tray (kecuali Keluar dari tray).
 - State yang wajib ada: loading, estimasi (LHM mati), live LHM, manual, LHM memasang/menyiapkan/error, form tersimpan/error validasi per-field, history kosong, grafik kosong, konfirmasi reset history (dialog dalam app, bukan `window.confirm`).
@@ -90,4 +92,5 @@ Alur data:
 
 - Diputuskan user: framework iced; target Windows dulu; rewrite penuh tanpa WebView; tampilan dirombak lewat impeccable.
 - Diputuskan builder: migrasi autostart lama dihapus otomatis + single-instance kunci baru; tray tooltip live watt ikut parity.
-- Tersisa: arah visual (dipilih di decision page impeccable); nama modul final boleh disesuaikan saat plan.
+- Diputuskan user: arah visual **Struk Token PLN** (sketsa `model-pick.html`); tambah update checker.
+- Tersisa: rilis v0.5.0 (merge `native-ui` → `master`, tag `v0.5.0`).

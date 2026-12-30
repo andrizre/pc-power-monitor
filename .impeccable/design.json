@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T21:50:00Z",
+  "title": "Design System: PC Power Monitor",
+  "extensions": {
+    "colorMeta": {
+      "paper-bg": {
+        "role": "neutral",
+        "displayName": "Warm Desk",
+        "canonical": "#E9E6DC",
+        "tonalRamp": [
+          "#2A2925",
+          "#44423B",
+          "#5E5B52",
+          "#78746A",
+          "#948F83",
+          "#B0AB9E",
+          "#CDC8BA",
+          "#E9E6DC"
+        ]
+      },
+      "receipt-paper": {
+        "role": "neutral",
+        "displayName": "Receipt Paper",
+        "canonical": "#F7F5EE",
+        "tonalRamp": [
+          "#2C2B28",
+          "#47453F",
+          "#626058",
+          "#7E7B72",
+          "#9A978D",
+          "#B7B3A9",
+          "#D6D2C8",
+          "#F7F5EE"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1A1A1A",
+        "tonalRamp": [
+          "#0D0D0D",
+          "#1A1A1A",
+          "#333333",
+          "#4D4D4D",
+          "#6B6B6B",
+          "#8C8C8C",
+          "#B0B0B0",
+          "#D6D6D6"
+        ]
+      },
+      "pln-blue": {
+        "role": "primary",
+        "displayName": "PLN Blue",
+        "canonical": "#0E3A8C",
+        "tonalRamp": [
+          "#071B42",
+          "#0A2963",
+          "#0E3A8C",
+          "#1D4FB0",
+          "#3E6FCF",
+          "#6E96E0",
+          "#A6BFEF",
+          "#DCE7FA"
+        ]
+      },
+      "pln-blue-deep": {
+        "role": "primary",
+        "displayName": "PLN Blue Deep",
+        "canonical": "#0A2C6B",
+        "tonalRamp": [
+          "#06193D",
+          "#081F4D",
+          "#0A2C6B",
+          "#0E3A8C",
+          "#1D4FB0",
+          "#3E6FCF",
+          "#6E96E0",
+          "#A6BFEF"
+        ]
+      },
+      "stamp-red": {
+        "role": "tertiary",
+        "displayName": "Stamp Red",
+        "canonical": "#D62828",
+        "tonalRamp": [
+          "#3F0B0B",
+          "#6B1212",
+          "#8F1B1B",
+          "#B32121",
+          "#D62828",
+          "#E85A5A",
+          "#F29494",
+          "#FBD6D6"
+        ]
+      },
+      "stamp-red-deep": {
+        "role": "tertiary",
+        "displayName": "Stamp Red Deep",
+        "canonical": "#8F1B1B",
+        "tonalRamp": [
+          "#3F0B0B",
+          "#6B1212",
+          "#8F1B1B",
+          "#B32121",
+          "#D62828",
+          "#E85A5A",
+          "#F29494",
+          "#FBD6D6"
+        ]
+      },
+      "warn-bg": {
+        "role": "tertiary",
+        "displayName": "Warn Tint",
+        "canonical": "#FFF1D6",
+        "tonalRamp": [
+          "#4A3B18",
+          "#7A6228",
+          "#A88A3B",
+          "#D2B25A",
+          "#EED07E",
+          "#FFE4AC",
+          "#FFF1D6",
+          "#FFF9EE"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#C9C4B5",
+        "tonalRamp": [
+          "#2F2D28",
+          "#4B4841",
+          "#67635A",
+          "#837F74",
+          "#9F9A8E",
+          "#B4AFA1",
+          "#C9C4B5",
+          "#E0DCCF"
+        ]
+      },
+      "grid-line": {
+        "role": "neutral",
+        "displayName": "Grid Line",
+        "canonical": "#D8D3C6",
+        "tonalRamp": [
+          "#33312B",
+          "#4F4C44",
+          "#6B675D",
+          "#878277",
+          "#A39E92",
+          "#BEB9AC",
+          "#D8D3C6",
+          "#EDE9DF"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#555555",
+        "tonalRamp": [
+          "#1F1F1F",
+          "#333333",
+          "#555555",
+          "#737373",
+          "#919191",
+          "#B0B0B0",
+          "#D0D0D0",
+          "#EFEFEF"
+        ]
+      },
+      "muted-warm": {
+        "role": "neutral",
+        "displayName": "Muted Warm",
+        "canonical": "#6A665B",
+        "tonalRamp": [
+          "#2B2924",
+          "#454239",
+          "#5A564D",
+          "#6A665B",
+          "#8A8579",
+          "#A9A497",
+          "#C9C4B7",
+          "#EAE6DB"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Live watt numeral, rupiah line, card and section titles."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Receipt values, totals, history cost."
+      },
+      "receipt-line": {
+        "displayName": "Receipt line",
+        "purpose": "Breakdown labels, table cells, settings fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Captions, eyebrows, footer, button text."
+      }
+    },
+    "shadows": [
+      {
+        "name": "receipt-lift",
+        "value": "0 10px 24px rgba(26,26,26,0.10)",
+        "purpose": "Receipt paper card only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "tick",
+        "value": "500ms UI tick; 2s sample poll",
+        "purpose": "Live watt refresh and tray/worker event drain."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "min-window",
+        "value": "880px"
+      },
+      {
+        "name": "default-window",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Save and primary actions in settings.",
+      "html": "<button class=\"ds-btn-primary\">SIMPAN</button>",
+      "css": ".ds-btn-primary { background: #0E3A8C; color: #F7F5EE; border: none; padding: 7px 14px; font: 10px 'Share Tech Mono', monospace; text-transform: uppercase; cursor: pointer; } .ds-btn-primary:hover { background: #0A2C6B; } .ds-btn-primary:active { background: #1A1A1A; } .ds-btn-primary:disabled { background: #D8D3C6; color: #8E8A7E; cursor: default; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Reset history and destructive confirmation.",
+      "html": "<button class=\"ds-btn-danger\">RESET HISTORY</button>",
+      "css": ".ds-btn-danger { background: #F7F5EE; color: #D62828; border: 1px solid #D62828; padding: 7px 12px; font: 10px 'Share Tech Mono', monospace; text-transform: uppercase; cursor: pointer; } .ds-btn-danger:hover, .ds-btn-danger:active { background: #D62828; color: #F7F5EE; } .ds-btn-danger:disabled { color: #8E8A7E; border-color: #C9C4B5; cursor: default; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Secondary actions such as CEK UPDATE and BATAL.",
+      "html": "<button class=\"ds-btn-ghost\">CEK UPDATE</button>",
+      "css": ".ds-btn-ghost { background: #F7F5EE; color: #0E3A8C; border: 1px solid #0E3A8C; padding: 6px 12px; font: 10px 'Share Tech Mono', monospace; text-transform: uppercase; cursor: pointer; } .ds-btn-ghost:hover { background: #EDEAE0; } .ds-btn-ghost:active { background: #0E3A8C; color: #F7F5EE; } .ds-btn-ghost:disabled { color: #8E8A7E; border-color: #C9C4B5; cursor: default; }"
+    },
+    {
+      "name": "Update Button",
+      "kind": "button",
+      "refersTo": "button-update",
+      "description": "Red badge button in top bar and settings banner when a newer release exists.",
+      "html": "<button class=\"ds-btn-update\">UPDATE v0.6.0</button>",
+      "css": ".ds-btn-update { background: #D62828; color: #F7F5EE; border: none; padding: 6px 9px; font: 10px 'Share Tech Mono', monospace; text-transform: uppercase; cursor: pointer; } .ds-btn-update:hover { background: #F7F5EE; color: #D62828; } .ds-btn-update:active { background: #FFD7D3; color: #D62828; }"
+    },
+    {
+      "name": "Receipt Card",
+      "kind": "card",
+      "refersTo": "receipt-card",
+      "description": "Signature scalloped paper strip with live watt, rupiah, and breakdown lines.",
+      "html": "<section class=\"ds-receipt\"><div class=\"ds-receipt-scallop\"></div><h2>STRUK PEMAKAIAN LISTRIK</h2><p class=\"ds-receipt-meta\">PC POWER MONITOR · 30/12/2026 21:50</p><hr class=\"ds-dashed\"><div class=\"ds-hero\"><span class=\"ds-watt\">153</span><span class=\"ds-unit\">W</span></div><p class=\"ds-rupiah\">Rp 221,04 / jam · Rp 5.304,94 / hari</p></section>",
+      "css": ".ds-receipt { width: 392px; background: #F7F5EE; color: #1A1A1A; border: 1px solid #C9C4B5; box-shadow: 0 10px 24px rgba(26,26,26,0.10); padding: 14px 20px; } .ds-receipt h2 { font: 700 26px 'Barlow Condensed', sans-serif; text-align: center; margin: 0; } .ds-receipt-meta { font: 10px 'Share Tech Mono', monospace; color: #555555; text-align: center; } .ds-dashed { border: none; border-top: 2px dashed #1A1A1A; margin: 10px 0; } .ds-hero { display: flex; justify-content: center; align-items: flex-end; gap: 12px; } .ds-watt { font: 700 98px 'Barlow Condensed', sans-serif; line-height: 1; } .ds-unit { font: 700 98px 'Barlow Condensed', sans-serif; color: #0E3A8C; line-height: 1; } .ds-rupiah { font: 700 26px 'Barlow Condensed', sans-serif; color: #D62828; text-align: center; margin: 0; }"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "status-pill",
+      "description": "Top-bar data source indicator.",
+      "html": "<span class=\"ds-pill\">LIVE · SENSOR (LHM)</span>",
+      "css": ".ds-pill { display: inline-block; border: 1px solid rgba(247,245,238,0.5); color: #F7F5EE; padding: 6px 10px; font: 11px 'Share Tech Mono', monospace; }"
+    },
+    {
+      "name": "Warning Box",
+      "kind": "custom",
+      "refersTo": "warning-box",
+      "description": "LHM estimation notice inside the receipt.",
+      "html": "<div class=\"ds-warn\"><span>Watt CPU masih estimasi beban × TDP.</span><button class=\"ds-warn-btn\">PASANG LHM</button></div>",
+      "css": ".ds-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #FFF1D6; border: 1px solid #D62828; color: #8F1B1B; padding: 8px 10px; font: 10px 'Share Tech Mono', monospace; } .ds-warn-btn { background: #D62828; color: #F7F5EE; border: none; padding: 5px 8px; font: 10px 'Share Tech Mono', monospace; cursor: pointer; } .ds-warn-btn:hover { background: #8F1B1B; }"
+    },
+    {
+      "name": "Chart Card",
+      "kind": "card",
+      "refersTo": "chart-card",
+      "description": "Blue-ink power chart with red dashed average line and 24 JAM / 7 HARI toggle.",
+      "html": "<section class=\"ds-chart\"><header><h3>DAYA 24 JAM</h3><div class=\"ds-seg\"><button class=\"ds-seg-on\">24 JAM</button><button>7 HARI</button></div></header><div class=\"ds-chart-body\"></div></section>",
+      "css": ".ds-chart { background: #F7F5EE; border: 1px solid #C9C4B5; padding: 14px 16px 8px; } .ds-chart header { display: flex; justify-content: space-between; align-items: center; } .ds-chart h3 { font: 700 22px 'Barlow Condensed', sans-serif; color: #0E3A8C; margin: 0; } .ds-seg { display: flex; border: 1px solid #0E3A8C; } .ds-seg button { background: #F7F5EE; color: #0E3A8C; border: none; padding: 5px 11px; font: 10px 'Share Tech Mono', monospace; cursor: pointer; } .ds-seg button.ds-seg-on { background: #0E3A8C; color: #F7F5EE; } .ds-chart-body { height: 300px; border-bottom: 1px dashed #D62828; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "receipt-card",
+      "description": "Settings numeric fields with Indonesian decimal comma and red invalid border.",
+      "html": "<label class=\"ds-field\">Tarif (Rp / kWh)<input class=\"ds-input\" value=\"1444,7\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; font: 10px 'Share Tech Mono', monospace; color: #555555; } .ds-input { background: #F7F5EE; color: #1A1A1A; border: 1px solid #C9C4B5; padding: 8px; font: 13px 'Share Tech Mono', monospace; outline: none; } .ds-input:hover { border-color: #8E8A7E; } .ds-input:focus-visible { border-color: #0E3A8C; } .ds-input[aria-invalid='true'] { border-color: #D62828; }"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "topbar",
+      "description": "Blue brand band with red 4px base rule, tabs, and status.",
+      "html": "<header class=\"ds-topbar\"><strong>PC POWER MONITOR</strong><span>/ STRUK LISTRIK</span><nav><button class=\"ds-tab-on\">PANTAU</button><button>RIWAYAT</button><button>PENGATURAN</button></nav></header>",
+      "css": ".ds-topbar { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 22px; background: #0E3A8C; border-bottom: 4px solid #D62828; color: #F7F5EE; } .ds-topbar strong { font: 700 24px 'Barlow Condensed', sans-serif; } .ds-topbar span { font: 600 24px 'Barlow Condensed', sans-serif; color: #FFD7D3; } .ds-topbar nav { display: flex; gap: 6px; margin-left: 12px; } .ds-topbar nav button { background: transparent; color: #F7F5EE; border: 1px solid rgba(247,245,238,0.35); padding: 7px 14px; font: 11px 'Share Tech Mono', monospace; cursor: pointer; } .ds-topbar nav button.ds-tab-on { background: #F7F5EE; color: #0E3A8C; border-color: #F7F5EE; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Struk Token PLN",
+    "overview": "PC Power Monitor reads like a PLN electricity token receipt: a warm paper strip on a desk holding one big live watt numeral and the rupiah total, beside a blue-ink chart card. The category default (dark dashboard with neon accent cards) is refused.",
+    "keyCharacteristics": [
+      "Warm desk ground #E9E6DC with cream receipt cards #F7F5EE",
+      "PLN blue #0E3A8C for header, chart ink, headings; stamp red #D62828 for rupiah, warnings, average line",
+      "Two families: Barlow Condensed for numerals and headings, Share Tech Mono for receipt lines and labels",
+      "Signature move: scalloped receipt strip with 98px watt numeral and dotted-leader breakdown"
+    ],
+    "rules": [],
+    "dos": [
+      "Do keep the receipt card at 392px and the 98px watt numeral as the visual anchor.",
+      "Do use PLN blue #0E3A8C for structure/chart ink and stamp red #D62828 for money, warnings, and averages.",
+      "Do separate receipt sections with dashed rules and pair labels with values via dotted leaders.",
+      "Do use Barlow Condensed for numerals/headings and Share Tech Mono for all receipt/label text."
+    ],
+    "donts": [
+      "Don't add rounded corners, gradients, or colored glow shadows.",
+      "Don't use dark dashboard surfaces or neon accents.",
+      "Don't introduce a third font family or a sixth color role.",
+      "Don't hide the data source: estimation, live LHM, and manual states always keep their text label."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "50f7afc20ad0250fe359db38287b45d5c46b048abaead13f11eaf6aed37ab856"
+  }
+}

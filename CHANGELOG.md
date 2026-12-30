@@ -4,6 +4,19 @@ Semua perubahan penting project ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.5.0] - 2026-12-30
+
+### Changed
+- Rewrite total ke **Rust native (iced)** — satu binary, tanpa WebView2, tanpa HTML/CSS/JS. Modul: `src/calc.rs`, `src/store.rs`, `src/sensors.rs`, `src/lhm.rs`, `src/update.rs`, `src/state.rs`, `src/platform.rs`, `src/app.rs`, `src/ui/`.
+- Tampilan baru arah **"Struk Token PLN"** (alur `impeccable`): kertas struk `#F7F5EE` bertepi scallop di atas meja `#E9E6DC`, biru PLN `#0E3A8C`, merah `#D62828`, font Barlow Condensed + Share Tech Mono. Grafik biru dengan garis rata-rata merah putus-putus, dotted leader di rincian daya.
+- Data tetap di `%APPDATA%\pc-power-monitor\` — `config.json` dan `history.jsonl` v0.4.0 terbaca.
+- Entry autostart lama (registry Run `com.harit.pcpower` milik Tauri) dihapus otomatis saat start; autostart baru pakai `auto-launch`. Keluar dari v0.4.0 dulu sebelum jalankan v0.5.0 (single-instance pakai kunci baru).
+- Grafik 24 jam di-bucket per menit (1440 bucket) dan 7 hari per jam (168 bucket), gap data putus.
+- CI release tanpa Node/npm: `cargo test` + `cargo build --release`, asset `PC-Power-Monitor-<versi>.exe`.
+
+### Added
+- Cek update via GitHub Releases API: otomatis saat start dan tombol **CEK UPDATE** di tab Pengaturan; badge `UPDATE vX.Y.Z` di top bar + banner di Pengaturan; klik buka halaman rilis. Test unit perbandingan versi tanpa jaringan.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

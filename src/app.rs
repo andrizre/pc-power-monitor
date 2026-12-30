@@ -1,0 +1,1460 @@
+use std::{
+    fmt,
+    sync::{mpsc, Arc, Mutex},
+    thread,
+    time::Duration,
+};
+
+use chrono::{Local, TimeZone};
+use iced::{
+    alignment::Vertical,
+    widget::{
+        button, canvas, checkbox, column, container, pick_list, row, scrollable, text, text_input,
+        Row, Space,
+    },
+    window, Element, Length, Subscription, Task, Theme,
+};
+
+use crate::calc::{self, HistoryRow, SeriesPoint, Summary};
+use crate::lhm;
+use crate::platform::{self, TrayAction};
+use crate::sensors::{self, now_ms};
+use crate::state::Shared;
+use crate::store::{Config, Sample};
+use crate::ui::{chart, theme};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const LHM_DEFAULT_MSG: &str = "LHM belum aktif — watt CPU masih estimasi.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Monitor,
+    History,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Tariff,
+    Baseline,
+    Tdp,
+    Manual,
+    Source,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Preset {
+    pub label: &'static str,
+    pub value: Option<f64>,
+}
+
+impl fmt::Display for Preset {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label)
+    }
+}
+
+pub const PRESETS: [Preset; 6] = [
+    Preset { label: "Custom", value: None },
+    Preset { label: "450 VA subsidi (415)", value: Some(415.0) },
+    Preset { label: "900 VA subsidi (605)", value: Some(605.0) },
+    Preset { label: "900 VA RTM (1.352)", value: Some(1352.0) },
+    Preset { label: "1300–2200 VA (1.444,70)", value: Some(1444.7) },
+    Preset { label: "3500 VA+ (1.699,53)", value: Some(1699.53) },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceMode {
+    Auto,
+    Manual,
+}
+
+impl SourceMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            SourceMode::Auto => "auto",
+            SourceMode::Manual => "manual",
+        }
+    }
+    fn from_str(s: &str) -> Self {
+        if s == "manual" {
+            SourceMode::Manual
+        } else {
+            SourceMode::Auto
+        }
+    }
+}
+
+impl fmt::Display for SourceMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            SourceMode::Auto => "Auto (LHM → estimasi)",
+            SourceMode::Manual => "Manual (watt tetap)",
+        })
+    }
+}
+
+pub enum WorkerEvent {
+    Sample { sample: Sample, lhm: bool },
+    LhmDone(Result<(), String>),
+    UpdateDone(Result<Option<(String, String)>, String>),
+}
+
+#[derive(Clone)]
+pub enum Message {
+    Tick,
+    CloseRequested(window::Id),
+    WindowFound(Option<window::Id>),
+    Tab(Tab),
+    Range(chart::Range),
+    Field(Field, String),
+    PresetSelected(Preset),
+    SourceSelected(SourceMode),
+    Save,
+    ToggleAutostart(bool),
+    AskReset,
+    CancelReset,
+    ConfirmReset,
+    LhmSetup,
+    CheckUpdate,
+    OpenUrl(String),
+}
+
+enum UpdateState {
+    Checking,
+    UpToDate(String),
+    Available { version: String, url: String },
+    Failed(String),
+}
+
+struct Form {
+    tariff: String,
+    baseline: String,
+    tdp: String,
+    manual: String,
+    source: SourceMode,
+    msg: String,
+    msg_ok: bool,
+    invalid: Option<Field>,
+}
+
+impl Form {
+    fn from_config(cfg: &Config) -> Self {
+        Self {
+            tariff: dec(cfg.tariff),
+            baseline: dec(cfg.baseline_w),
+            tdp: dec(cfg.tdp_w),
+            manual: dec(cfg.manual_w),
+            source: SourceMode::from_str(&cfg.source),
+            msg: String::new(),
+            msg_ok: true,
+            invalid: None,
+        }
+    }
+
+    fn set_values(&mut self, cfg: &Config) {
+        self.tariff = dec(cfg.tariff);
+        self.baseline = dec(cfg.baseline_w);
+        self.tdp = dec(cfg.tdp_w);
+        self.manual = dec(cfg.manual_w);
+        self.source = SourceMode::from_str(&cfg.source);
+    }
+}
+
+fn dec(v: f64) -> String {
+    format!("{v}").replace('.', ",")
+}
+
+fn parse_num(s: &str) -> f64 {
+    let v = s.trim().replace(',', ".");
+    if v.is_empty() {
+        f64::NAN
+    } else {
+        v.parse::<f64>().unwrap_or(f64::NAN)
+    }
+}
+
+fn date_ddmm(date: &str) -> String {
+    let p: Vec<&str> = date.split('-').collect();
+    if p.len() == 3 {
+        format!("{}/{}", p[2], p[1])
+    } else {
+        date.to_string()
+    }
+}
+
+fn date_ddmm_yyyy(date: &str) -> String {
+    let p: Vec<&str> = date.split('-').collect();
+    if p.len() == 3 {
+        format!("{}/{}/{}", p[2], p[1], p[0])
+    } else {
+        date.to_string()
+    }
+}
+
+fn date_time(ms: i64) -> String {
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|d| d.format("%d/%m/%Y %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+fn tariff_label(v: f64) -> &'static str {
+    const MAP: [(f64, &str); 5] = [
+        (415.0, "450 VA subsidi"),
+        (605.0, "900 VA subsidi"),
+        (1352.0, "900 VA RTM"),
+        (1444.7, "R-1 1300 VA"),
+        (1699.53, "3500 VA+"),
+    ];
+    MAP.iter()
+        .find(|(t, _)| (v - t).abs() < 0.01)
+        .map(|(_, l)| *l)
+        .unwrap_or("PLN")
+}
+
+pub fn spawn_worker(core: Shared, tx: mpsc::Sender<WorkerEvent>) {
+    thread::spawn(move || loop {
+        let event = {
+            let mut c = match core.lock() {
+                Ok(c) => c,
+                Err(_) => break,
+            };
+            let lhm = c.lhm;
+            c.poll_once().map(|sample| WorkerEvent::Sample {
+                sample,
+                lhm: lhm || c.lhm,
+            })
+        };
+        if let Some(ev) = event {
+            if tx.send(ev).is_err() {
+                break;
+            }
+        }
+        thread::sleep(Duration::from_secs(2));
+    });
+}
+
+pub fn spawn_update_check(tx: mpsc::Sender<WorkerEvent>) {
+    thread::spawn(move || {
+        let res = crate::update::check_latest(VERSION);
+        let _ = tx.send(WorkerEvent::UpdateDone(res));
+    });
+}
+
+pub fn spawn_lhm_setup(tx: mpsc::Sender<WorkerEvent>) {
+    thread::spawn(move || {
+        let res = lhm::run_lhm_setup();
+        let final_res = match res {
+            Err(e) => Err(e),
+            Ok(()) => {
+                let mut live = false;
+                for _ in 0..10 {
+                    thread::sleep(Duration::from_secs(1));
+                    if sensors::read_lhm().is_some() {
+                        live = true;
+                        break;
+                    }
+                }
+                if live {
+                    Ok(())
+                } else {
+                    Err("LHM terpasang tapi sensor belum terdeteksi. Cek panduan LHM.".into())
+                }
+            }
+        };
+        let _ = tx.send(WorkerEvent::LhmDone(final_res));
+    });
+}
+
+pub struct App {
+    core: Shared,
+    rx: Arc<Mutex<mpsc::Receiver<WorkerEvent>>>,
+    tx: mpsc::Sender<WorkerEvent>,
+    window_id: Option<window::Id>,
+    window_visible: bool,
+    tab: Tab,
+    range: chart::Range,
+    config: Config,
+    live: Option<Sample>,
+    lhm_live: bool,
+    lhm_installed: bool,
+    lhm_busy: bool,
+    lhm_error: bool,
+    lhm_msg: String,
+    summary: Summary,
+    history: Vec<HistoryRow>,
+    series: Vec<SeriesPoint>,
+    samples_seen: u32,
+    form: Form,
+    autostart: bool,
+    reset_confirm: bool,
+    update: UpdateState,
+    now: i64,
+}
+
+impl App {
+    pub fn new(
+        core: Shared,
+        rx: Arc<Mutex<mpsc::Receiver<WorkerEvent>>>,
+        tx: mpsc::Sender<WorkerEvent>,
+        hidden_start: bool,
+    ) -> Self {
+        let now = now_ms();
+        let (config, summary, history, series) = {
+            let c = core.lock().unwrap();
+            let config = c.config.clone();
+            let summary = calc::summarize(&c.samples, config.tariff, now);
+            let history = calc::history_by_day(&c.samples, config.tariff, 90);
+            let series = calc::series_24h(&c.samples, now);
+            (config, summary, history, series)
+        };
+        spawn_update_check(tx.clone());
+        Self {
+            core,
+            rx,
+            tx,
+            window_id: None,
+            window_visible: !hidden_start,
+            tab: Tab::Monitor,
+            range: chart::Range::Day,
+            form: Form::from_config(&config),
+            config,
+            live: None,
+            lhm_live: false,
+            lhm_installed: lhm::lhm_installed(),
+            lhm_busy: false,
+            lhm_error: false,
+            lhm_msg: LHM_DEFAULT_MSG.to_string(),
+            summary,
+            history,
+            series,
+            samples_seen: 0,
+            autostart: platform::autostart_enabled(),
+            reset_confirm: false,
+            update: UpdateState::Checking,
+            now,
+        }
+    }
+
+    pub fn boot() -> Task<Message> {
+        window::latest().map(Message::WindowFound)
+    }
+
+    pub fn theme(&self) -> Theme {
+        theme::app_theme()
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            iced::time::every(Duration::from_millis(500)).map(|_| Message::Tick),
+            window::close_requests().map(Message::CloseRequested),
+        ])
+    }
+
+    fn refresh_derived(&mut self) {
+        self.now = now_ms();
+        let c = self.core.lock().unwrap();
+        self.summary = calc::summarize(&c.samples, self.config.tariff, self.now);
+        self.history = calc::history_by_day(&c.samples, self.config.tariff, 90);
+        self.series = match self.range {
+            chart::Range::Day => calc::series_24h(&c.samples, self.now),
+            chart::Range::Week => calc::series_7d(&c.samples, self.now),
+        };
+    }
+
+    fn handle_worker_event(&mut self, ev: WorkerEvent) {
+        match ev {
+            WorkerEvent::Sample { sample, lhm } => {
+                self.live = Some(sample.clone());
+                self.lhm_live = lhm;
+                if lhm && self.config.source == "auto" {
+                    self.lhm_busy = false;
+                    self.lhm_error = false;
+                    self.lhm_msg = LHM_DEFAULT_MSG.to_string();
+                }
+                self.lhm_installed = lhm::lhm_installed();
+                let tip = format!(
+                    "PC Power Monitor — {} W",
+                    calc::format_number(sample.w.round(), 0)
+                );
+                platform::set_tray_tooltip(&tip);
+                self.samples_seen = self.samples_seen.wrapping_add(1);
+                if self.samples_seen == 1 || self.samples_seen % 5 == 0 {
+                    self.refresh_derived();
+                }
+            }
+            WorkerEvent::LhmDone(res) => {
+                self.lhm_busy = false;
+                match res {
+                    Ok(()) => {
+                        self.lhm_error = false;
+                        self.lhm_msg = "LHM aktif. Menunggu data sensor…".to_string();
+                        self.lhm_installed = lhm::lhm_installed();
+                        self.refresh_derived();
+                    }
+                    Err(e) => {
+                        self.lhm_error = true;
+                        self.lhm_msg = e;
+                        self.lhm_installed = lhm::lhm_installed();
+                    }
+                }
+            }
+            WorkerEvent::UpdateDone(res) => {
+                self.update = match res {
+                    Ok(Some((version, url))) => UpdateState::Available { version, url },
+                    Ok(None) => UpdateState::UpToDate(VERSION.to_string()),
+                    Err(e) => UpdateState::Failed(e),
+                };
+            }
+        }
+    }
+
+    fn hide_window(&mut self) -> Task<Message> {
+        self.window_visible = false;
+        match self.window_id {
+            Some(id) => window::set_mode(id, window::Mode::Hidden),
+            None => Task::none(),
+        }
+    }
+
+    fn show_window(&mut self) -> Task<Message> {
+        self.window_visible = true;
+        match self.window_id {
+            Some(id) => Task::batch([
+                window::set_mode(id, window::Mode::Windowed),
+                window::gain_focus(id),
+            ]),
+            None => Task::none(),
+        }
+    }
+
+    fn save_form(&mut self) {
+        let cfg = Config {
+            tariff: parse_num(&self.form.tariff),
+            baseline_w: parse_num(&self.form.baseline),
+            tdp_w: parse_num(&self.form.tdp),
+            source: self.form.source.as_str().to_string(),
+            manual_w: parse_num(&self.form.manual),
+        };
+        let result = {
+            let mut c = self.core.lock().unwrap();
+            c.save_config(cfg.clone())
+        };
+        match result {
+            Ok(()) => {
+                self.config = cfg.clone();
+                self.form.set_values(&cfg);
+                self.form.invalid = None;
+                self.form.msg_ok = true;
+                self.form.msg = "Pengaturan tersimpan.".to_string();
+                self.lhm_busy = false;
+                self.lhm_error = false;
+                self.lhm_msg = LHM_DEFAULT_MSG.to_string();
+                self.refresh_derived();
+            }
+            Err(err) => {
+                let (field, display) = map_config_error(&err);
+                self.form.invalid = field;
+                self.form.msg_ok = false;
+                self.form.msg = display;
+            }
+        }
+    }
+
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Tick => {
+                self.now = now_ms();
+                self.lhm_installed = lhm::lhm_installed();
+                let events: Vec<WorkerEvent> = {
+                    let rx = self.rx.lock().unwrap();
+                    rx.try_iter().collect()
+                };
+                for ev in events {
+                    self.handle_worker_event(ev);
+                }
+                for action in platform::drain_tray_events() {
+                    match action {
+                        TrayAction::Toggle => {
+                            return if self.window_visible {
+                                self.hide_window()
+                            } else {
+                                self.show_window()
+                            };
+                        }
+                        TrayAction::Show => return self.show_window(),
+                        TrayAction::Quit => return iced::exit(),
+                    }
+                }
+                Task::none()
+            }
+            Message::CloseRequested(id) => {
+                self.window_id = Some(id);
+                self.hide_window()
+            }
+            Message::WindowFound(id) => {
+                self.window_id = id;
+                Task::none()
+            }
+            Message::Tab(tab) => {
+                self.tab = tab;
+                Task::none()
+            }
+            Message::Range(range) => {
+                self.range = range;
+                self.refresh_derived();
+                Task::none()
+            }
+            Message::Field(field, value) => {
+                match field {
+                    Field::Tariff => self.form.tariff = value,
+                    Field::Baseline => self.form.baseline = value,
+                    Field::Tdp => self.form.tdp = value,
+                    Field::Manual => self.form.manual = value,
+                    Field::Source => {}
+                }
+                if self.form.invalid == Some(field) {
+                    self.form.invalid = None;
+                }
+                Task::none()
+            }
+            Message::PresetSelected(preset) => {
+                if let Some(v) = preset.value {
+                    self.form.tariff = dec(v);
+                    if self.form.invalid == Some(Field::Tariff) {
+                        self.form.invalid = None;
+                    }
+                }
+                Task::none()
+            }
+            Message::SourceSelected(source) => {
+                self.form.source = source;
+                Task::none()
+            }
+            Message::Save => {
+                self.save_form();
+                Task::none()
+            }
+            Message::ToggleAutostart(enabled) => {
+                self.autostart = platform::set_autostart(enabled);
+                Task::none()
+            }
+            Message::AskReset => {
+                self.reset_confirm = true;
+                Task::none()
+            }
+            Message::CancelReset => {
+                self.reset_confirm = false;
+                Task::none()
+            }
+            Message::ConfirmReset => {
+                self.reset_confirm = false;
+                {
+                    let mut c = self.core.lock().unwrap();
+                    c.clear_history();
+                }
+                self.refresh_derived();
+                Task::none()
+            }
+            Message::LhmSetup => {
+                if !self.lhm_busy {
+                    let installing = !self.lhm_installed;
+                    self.lhm_busy = true;
+                    self.lhm_error = false;
+                    self.lhm_msg = format!(
+                        "{} setujui prompt admin.",
+                        if installing { "Memasang LHM…" } else { "Menyiapkan LHM…" }
+                    );
+                    spawn_lhm_setup(self.tx.clone());
+                }
+                Task::none()
+            }
+            Message::CheckUpdate => {
+                if !matches!(self.update, UpdateState::Checking) {
+                    self.update = UpdateState::Checking;
+                    spawn_update_check(self.tx.clone());
+                }
+                Task::none()
+            }
+            Message::OpenUrl(url) => {
+                platform::open_url(&url);
+                Task::none()
+            }
+        }
+    }
+
+    pub fn view(&self) -> Element<'_, Message> {
+        let content: Element<'_, Message> = match self.tab {
+            Tab::Monitor => self.view_monitor(),
+            Tab::History => self.view_history(),
+            Tab::Settings => self.view_settings(),
+        };
+        let root = column![
+            self.view_topbar(),
+            container(Space::new())
+                .height(4)
+                .width(Length::Fill)
+                .style(theme::red_bar),
+            container(content).width(Length::Fill).height(Length::Fill),
+            self.view_footer(),
+        ];
+        container(root)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(theme::BG.into()),
+                text_color: Some(theme::INK),
+                ..Default::default()
+            })
+            .into()
+    }
+
+    fn status_label(&self) -> String {
+        if self.live.is_none() {
+            return "MEMUAT…".to_string();
+        }
+        if self.config.source == "manual" {
+            format!(
+                "MANUAL · {} W",
+                calc::format_number(self.config.manual_w, 0)
+            )
+        } else if self.lhm_live {
+            "LIVE · SENSOR (LHM)".to_string()
+        } else {
+            "ESTIMASI · LHM TIDAK TERDETEKSI".to_string()
+        }
+    }
+
+    fn view_topbar(&self) -> Element<'_, Message> {
+        let brand = row![
+            text("PC POWER MONITOR")
+                .size(24)
+                .font(theme::display())
+                .color(theme::PAPER),
+            text("/ STRUK LISTRIK")
+                .size(24)
+                .font(theme::heading())
+                .color(theme::BLUE_SOFT),
+        ]
+        .spacing(8)
+        .align_y(Vertical::Center);
+
+        let tab = |name: &'static str, t: Tab, active: bool| {
+            button(text(name).size(11).font(theme::mono()))
+                .padding([7, 14])
+                .style(move |th, st| theme::btn_tab(th, st, active))
+                .on_press(Message::Tab(t))
+        };
+
+        let tabs = row![
+            tab("PANTAU", Tab::Monitor, self.tab == Tab::Monitor),
+            tab("RIWAYAT", Tab::History, self.tab == Tab::History),
+            tab("PENGATURAN", Tab::Settings, self.tab == Tab::Settings),
+        ]
+        .spacing(6);
+
+        let mut right = Row::new().spacing(10).align_y(Vertical::Center);
+        if let UpdateState::Available { version, url } = &self.update {
+            right = right.push(
+                button(text(format!("UPDATE v{version}")).size(10).font(theme::mono()))
+                    .padding([6, 9])
+                    .style(theme::btn_update)
+                    .on_press(Message::OpenUrl(url.clone())),
+            );
+        }
+        right = right.push(
+            container(text(self.status_label()).size(11).font(theme::mono()).color(theme::PAPER))
+                .padding([6, 10])
+                .style(theme::pill),
+        );
+
+        container(
+            row![brand, Space::new().width(12), tabs, Space::new().width(Length::Fill), right]
+                .spacing(0)
+                .align_y(Vertical::Center),
+        )
+        .padding([0, 22])
+        .height(56)
+        .width(Length::Fill)
+        .style(theme::topbar)
+        .into()
+    }
+
+    fn view_footer(&self) -> Element<'_, Message> {
+        container(
+            row![
+                text("DATA LOKAL · %APPDATA%\\pc-power-monitor")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
+                Space::new().width(Length::Fill),
+                text(format!("MIT · v{VERSION}"))
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
+            ]
+            .width(Length::Fill),
+        )
+        .padding([7, 22])
+        .width(Length::Fill)
+        .style(theme::footer)
+        .into()
+    }
+
+    fn view_monitor(&self) -> Element<'_, Message> {
+        let left = self.view_receipt();
+        let right = column![
+            self.view_chart_card(),
+            self.view_history_card(),
+            self.view_sum_row()
+        ]
+        .spacing(14)
+        .width(Length::Fill)
+        .height(Length::Fill);
+        container(row![left, right].spacing(16).height(Length::Fill))
+            .padding(pad(16.0, 22.0, 18.0, 22.0))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn receipt_line<'a>(label: String, value: String) -> Element<'a, Message> {
+        container(
+            row![
+                text(label).size(11).font(theme::mono()).color(theme::INK),
+                crate::ui::dots(theme::DIM)
+                    .width(Length::Fill)
+                    .height(2),
+                text(value).size(17).font(theme::heading()).color(theme::INK),
+            ]
+            .spacing(6)
+            .align_y(Vertical::Bottom)
+            .width(Length::Fill),
+        )
+        .padding([4, 0])
+        .width(Length::Fill)
+        .into()
+    }
+
+    fn view_receipt(&self) -> Element<'_, Message> {
+        let manual = self.config.source == "manual";
+        let w = self.live.as_ref().map(|s| s.w).unwrap_or(0.0);
+        let cpu = self.live.as_ref().and_then(|s| s.cpu);
+        let gpu = self.live.as_ref().and_then(|s| s.gpu);
+        let tariff = self.config.tariff;
+
+        let numeral = match &self.live {
+            Some(_) => calc::format_number(w.round(), 0),
+            None => "—".to_string(),
+        };
+        let per_hour = calc::format_rupiah(w * tariff / 1000.0);
+        let per_day = calc::format_rupiah(w * 24.0 * tariff / 1000.0);
+
+        let rhead = container(
+            column![
+                text("STRUK PEMAKAIAN LISTRIK")
+                    .size(26)
+                    .font(theme::display())
+                    .color(theme::INK)
+                    .center(),
+                text(format!("PC POWER MONITOR · {}", date_time(self.now)))
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED)
+                    .center(),
+            ]
+            .spacing(2),
+        )
+        .padding(pad(0.0, 0.0, 10.0, 0.0));
+
+        let show_warn = !manual && !self.lhm_live;
+        let warn: Option<Element<'_, Message>> = if show_warn {
+            let installing = !self.lhm_installed;
+            let btn_label = if self.lhm_busy {
+                if installing { "MEMASANG…" } else { "MENYIAPKAN…" }
+            } else if self.lhm_installed {
+                "NYALAKAN LHM"
+            } else {
+                "PASANG LHM"
+            };
+            let msg = if self.lhm_busy || self.lhm_error {
+                self.lhm_msg.clone()
+            } else {
+                "Watt CPU masih estimasi beban × TDP.".to_string()
+            };
+            let btn = button(text(btn_label).size(10).font(theme::mono()))
+                .padding([5, 8])
+                .style(theme::btn_red)
+                .on_press_maybe((!self.lhm_busy).then_some(Message::LhmSetup));
+            Some(
+                container(
+                    container(
+                        row![
+                            text(msg)
+                                .size(10)
+                                .font(theme::mono())
+                                .color(theme::RED_DARK)
+                                .width(Length::Fill),
+                            btn
+                        ]
+                        .spacing(8)
+                        .align_y(Vertical::Center),
+                    )
+                    .padding([8, 10])
+                    .width(Length::Fill)
+                    .style(theme::warn),
+                )
+                .padding(pad(10.0, 0.0, 0.0, 0.0))
+                .into(),
+            )
+        } else {
+            None
+        };
+
+        let hero_num = container(
+            row![
+                text(numeral)
+                    .size(98)
+                    .font(theme::display())
+                    .color(theme::INK),
+                text("W").size(98).font(theme::display()).color(theme::BLUE),
+            ]
+            .spacing(8)
+            .align_y(Vertical::Bottom),
+        )
+        .center_x(Length::Fill);
+
+        let hero = container(
+            column![
+                text("DAYA SAAT INI")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED)
+                    .center(),
+                hero_num,
+                text(format!("{per_hour} / jam · {per_day} / hari"))
+                    .size(26)
+                    .font(theme::display())
+                    .color(theme::RED)
+                    .center(),
+            ]
+            .spacing(0),
+        )
+        .padding(pad(16.0, 0.0, 12.0, 0.0));
+
+        let breakdown_val = |v: Option<f64>| match v {
+            Some(x) if !manual => format!("{} W", calc::format_number(x, 1)),
+            _ => "—".to_string(),
+        };
+        let cpu_label = if manual {
+            "CPU"
+        } else if self.lhm_live {
+            "CPU (LHM)"
+        } else {
+            "CPU (estimasi)"
+        };
+        let lines = column![
+            Self::receipt_line(cpu_label.to_string(), breakdown_val(cpu)),
+            Self::receipt_line("GPU (nvidia-smi)".to_string(), breakdown_val(gpu)),
+            Self::receipt_line(
+                "Baseline komponen".to_string(),
+                breakdown_val(Some(self.config.baseline_w))
+            ),
+            Self::receipt_line(
+                format!("Tarif {}", tariff_label(tariff)),
+                calc::format_rupiah(tariff)
+            ),
+        ]
+        .padding(pad(8.0, 0.0, 8.0, 0.0));
+
+        let s = &self.summary;
+        let avg_peak = if s.avg_w > 0.0 {
+            format!(
+                "{} W / {} W",
+                calc::format_number(s.avg_w.round(), 0),
+                calc::format_number(s.max_w.round(), 0)
+            )
+        } else {
+            "—".to_string()
+        };
+        let total_row = |label: String, value: String| -> Element<'_, Message> {
+            row![
+                text(label).size(11).font(theme::mono()).color(theme::INK),
+                Space::new().width(Length::Fill),
+                text(value).size(18).font(theme::heading()).color(theme::INK),
+            ]
+            .width(Length::Fill)
+            .into()
+        };
+        let totals = column![
+            total_row(
+                format!("Hari ini · {} kWh", calc::format_number(s.today_kwh, 3)),
+                calc::format_rupiah(s.today_cost),
+            ),
+            total_row(
+                format!("Bulan ini · {} kWh", calc::format_number(s.month_kwh, 3)),
+                calc::format_rupiah(s.month_cost),
+            ),
+            container(Space::new())
+                .height(1)
+                .width(Length::Fill)
+                .style(|_| container::Style {
+                    background: Some(theme::INK.into()),
+                    ..Default::default()
+                }),
+            row![
+                text("Rata-rata / puncak")
+                    .size(11)
+                    .font(theme::mono())
+                    .color(theme::INK),
+                Space::new().width(Length::Fill),
+                text(avg_peak).size(22).font(theme::display()).color(theme::BLUE),
+            ]
+            .width(Length::Fill),
+        ]
+        .spacing(4)
+        .padding(pad(9.0, 0.0, 0.0, 0.0));
+
+        let mut body = column![rhead, crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2)];
+        if let Some(w) = warn {
+            body = body.push(w);
+        }
+        body = body
+            .push(hero)
+            .push(crate::ui::dashed::<Message>(theme::INK, 1.0).width(Length::Fill).height(1))
+            .push(lines)
+            .push(crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2))
+            .push(totals)
+            .push(Space::new().height(Length::Fill))
+            .push(crate::ui::dashed::<Message>(theme::INK, 2.0).width(Length::Fill).height(2))
+            .push(
+                text("TERIMA KASIH · DATA TERSIMPAN LOKAL · MIT")
+                    .size(9)
+                    .font(theme::mono())
+                    .color(theme::MUTED2)
+                    .center(),
+            )
+            .push(Space::new().height(8));
+
+        container(
+            column![
+                crate::ui::scallop::<Message>(true)
+                    .width(Length::Fill)
+                    .height(5),
+                container(body)
+                    .padding(pad(14.0, 20.0, 4.0, 20.0))
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+                crate::ui::scallop::<Message>(false)
+                    .width(Length::Fill)
+                    .height(5),
+            ]
+            .height(Length::Fill),
+        )
+        .width(392)
+        .height(Length::Fill)
+        .style(theme::paper)
+        .into()
+    }
+
+    fn view_chart_card(&self) -> Element<'_, Message> {
+        let seg = |label: &'static str, r: chart::Range, active: bool| {
+            button(text(label).size(10).font(theme::mono()))
+                .padding([5, 11])
+                .style(move |th, st| theme::btn_seg(th, st, active))
+                .on_press(Message::Range(r))
+        };
+        let header = row![
+            text(format!("DAYA {}", self.range.label()))
+                .size(22)
+                .font(theme::display())
+                .color(theme::BLUE),
+            Space::new().width(Length::Fill),
+            container(
+                row![
+                    seg("24 JAM", chart::Range::Day, self.range == chart::Range::Day),
+                    seg("7 HARI", chart::Range::Week, self.range == chart::Range::Week),
+                ]
+            )
+            .style(theme::seg_box),
+        ]
+        .align_y(Vertical::Center);
+
+        let chart = canvas(chart::ChartProgram {
+            points: &self.series,
+            range: self.range,
+            now: self.now,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill);
+
+        container(column![header, chart].spacing(8))
+            .padding(pad(14.0, 16.0, 8.0, 16.0))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::panel)
+            .into()
+    }
+
+    fn view_history_card(&self) -> Element<'_, Message> {
+        let mut col = column![text("RIWAYAT HARIAN")
+            .size(18)
+            .font(theme::display())
+            .color(theme::BLUE)]
+        .spacing(0);
+        if self.history.is_empty() {
+            col = col.push(
+                text("Belum ada data harian. Pemakaian tercatat otomatis tiap 2 detik dan disimpan 90 hari.")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
+            );
+        } else {
+            for (i, r) in self.history.iter().take(3).enumerate() {
+                if i > 0 {
+                    col = col.push(
+                        crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                            .width(Length::Fill)
+                            .height(1),
+                    );
+                }
+                col = col.push(
+                    container(
+                        row![
+                            text(date_ddmm(&r.date))
+                                .size(11)
+                                .font(theme::mono())
+                                .color(theme::MUTED3)
+                                .width(70),
+                            text(format!(
+                                "{} kWh · {} W rata-rata",
+                                calc::format_number(r.kwh, 2),
+                                calc::format_number(r.avg_w.round(), 0)
+                            ))
+                            .size(11)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(Length::Fill),
+                            text(calc::format_rupiah(r.cost))
+                                .size(16)
+                                .font(theme::heading())
+                                .color(theme::RED),
+                        ]
+                        .spacing(8)
+                        .align_y(Vertical::Center)
+                        .width(Length::Fill),
+                    )
+                    .padding([6, 0])
+                    .width(Length::Fill),
+                );
+            }
+        }
+        container(col)
+            .padding([12, 16])
+            .width(Length::Fill)
+            .style(theme::panel)
+            .into()
+    }
+
+    fn view_sum_row(&self) -> Element<'_, Message> {
+        let s = &self.summary;
+        let peak = if s.max_w > 0.0 {
+            format!("{} W", calc::format_number(s.max_w.round(), 0))
+        } else {
+            "—".to_string()
+        };
+        let card = |label: &'static str, value: String, color: iced::Color| -> Element<'_, Message> {
+            container(
+                column![
+                    text(label).size(9).font(theme::mono()).color(theme::MUTED),
+                    text(value).size(24).font(theme::display()).color(color),
+                ]
+                .spacing(2),
+            )
+            .padding([10, 12])
+            .width(Length::Fill)
+            .style(theme::panel)
+            .into()
+        };
+        row![
+            card("HARI INI", calc::format_rupiah(s.today_cost), theme::BLUE),
+            card("BULAN INI", calc::format_rupiah(s.month_cost), theme::INK),
+            card("PUNCAK", peak, theme::RED),
+        ]
+        .spacing(10)
+        .width(Length::Fill)
+        .into()
+    }
+
+    fn view_history(&self) -> Element<'_, Message> {
+        let total = self.history.len();
+        let mut col = column![
+            row![
+                text("RIWAYAT HARIAN · 90 HARI")
+                    .size(22)
+                    .font(theme::display())
+                    .color(theme::BLUE),
+                Space::new().width(Length::Fill),
+                text(format!("{total} hari tercatat"))
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED),
+            ]
+            .align_y(Vertical::Center),
+            crate::ui::dashed::<Message>(theme::INK, 2.0)
+                .width(Length::Fill)
+                .height(2),
+            row![
+                text("TANGGAL").size(10).font(theme::mono()).color(theme::MUTED).width(120),
+                text("kWh").size(10).font(theme::mono()).color(theme::MUTED).width(Length::Fill),
+                text("BIAYA").size(10).font(theme::mono()).color(theme::MUTED).width(Length::Fill),
+                text("RATA-RATA").size(10).font(theme::mono()).color(theme::MUTED).width(120),
+                text("PUNCAK").size(10).font(theme::mono()).color(theme::MUTED).width(120),
+            ]
+            .padding([8, 0]),
+        ]
+        .spacing(0);
+
+        if self.history.is_empty() {
+            col = col.push(Space::new().height(14)).push(
+                text("Belum ada data harian. Pemakaian tercatat otomatis tiap 2 detik dan disimpan 90 hari.")
+                    .size(12)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
+            );
+        } else {
+            for (i, r) in self.history.iter().enumerate() {
+                if i > 0 {
+                    col = col.push(
+                        crate::ui::dashed_custom::<Message>(theme::DIM, 1.0, 1.0, 2.0)
+                            .width(Length::Fill)
+                            .height(1),
+                    );
+                }
+                col = col.push(
+                    row![
+                        text(date_ddmm_yyyy(&r.date))
+                            .size(11)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(120),
+                        text(calc::format_number(r.kwh, 3))
+                            .size(11)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(Length::Fill),
+                        text(calc::format_rupiah(r.cost))
+                            .size(16)
+                            .font(theme::heading())
+                            .color(theme::RED)
+                            .width(Length::Fill),
+                        text(format!("{} W", calc::format_number(r.avg_w.round(), 0)))
+                            .size(11)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(120),
+                        text(format!("{} W", calc::format_number(r.max_w.round(), 0)))
+                            .size(11)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(120),
+                    ]
+                    .align_y(Vertical::Center)
+                    .padding([7, 0]),
+                );
+            }
+        }
+
+        scrollable(container(container(col).padding(16).style(theme::panel)).padding([14, 22]))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn view_settings(&self) -> Element<'_, Message> {
+        let mut col = column![].spacing(14).max_width(900);
+
+        if let UpdateState::Available { version, url } = &self.update {
+            col = col.push(
+                container(
+                    row![
+                        text(format!("VERSI BARU TERSEDIA · v{version}"))
+                            .size(12)
+                            .font(theme::mono())
+                            .color(theme::RED_DARK),
+                        Space::new().width(Length::Fill),
+                        button(text("BUKA HALAMAN RILIS").size(10).font(theme::mono()))
+                            .padding([6, 10])
+                            .style(theme::btn_red)
+                            .on_press(Message::OpenUrl(url.clone())),
+                    ]
+                    .align_y(Vertical::Center),
+                )
+                .padding([10, 12])
+                .width(Length::Fill)
+                .style(theme::warn),
+            );
+        }
+
+        if self.reset_confirm {
+            col = col.push(
+                container(
+                    row![
+                        text("Hapus semua history pemakaian? Pengaturan tetap disimpan.")
+                            .size(12)
+                            .font(theme::mono())
+                            .color(theme::INK)
+                            .width(Length::Fill),
+                        button(text("BATAL").size(10).font(theme::mono()))
+                            .padding([6, 10])
+                            .style(theme::btn_ghost)
+                            .on_press(Message::CancelReset),
+                        button(text("HAPUS").size(10).font(theme::mono()))
+                            .padding([6, 10])
+                            .style(theme::btn_red)
+                            .on_press(Message::ConfirmReset),
+                    ]
+                    .spacing(8)
+                    .align_y(Vertical::Center),
+                )
+                .padding(12)
+                .width(Length::Fill)
+                .style(|_| container::Style {
+                    background: Some(theme::PAPER.into()),
+                    border: iced::Border::default().color(theme::RED).width(1.0),
+                    text_color: Some(theme::INK),
+                    ..Default::default()
+                }),
+            );
+        }
+
+        let selected_preset = {
+            let parsed = parse_num(&self.form.tariff);
+            PRESETS
+                .iter()
+                .copied()
+                .find(|p| p.value.map(|v| v == parsed).unwrap_or(false))
+                .or_else(|| PRESETS.first().copied())
+        };
+        let tariff_field = field(
+            "Tarif (Rp / kWh)",
+            text_input("1444,7", &self.form.tariff)
+                .font(theme::mono())
+                .size(13)
+                .padding(8)
+                .style(move |th, st| theme::input(th, st, self.form.invalid == Some(Field::Tariff)))
+                .on_input(|v| Message::Field(Field::Tariff, v)),
+        );
+        let preset_field = field(
+            "Golongan PLN",
+            pick_list(PRESETS.to_vec(), selected_preset, Message::PresetSelected)
+                .font(theme::mono())
+                .text_size(13)
+                .padding(8)
+                .width(Length::Fill)
+                .style(theme::pick)
+                .menu_style(theme::pick_menu),
+        );
+        let baseline_field = field(
+            "Baseline komponen (W)",
+            text_input("50", &self.form.baseline)
+                .font(theme::mono())
+                .size(13)
+                .padding(8)
+                .style(move |th, st| {
+                    theme::input(th, st, self.form.invalid == Some(Field::Baseline))
+                })
+                .on_input(|v| Message::Field(Field::Baseline, v)),
+        );
+        let tdp_field = field(
+            "TDP CPU (W)",
+            text_input("65", &self.form.tdp)
+                .font(theme::mono())
+                .size(13)
+                .padding(8)
+                .style(move |th, st| theme::input(th, st, self.form.invalid == Some(Field::Tdp)))
+                .on_input(|v| Message::Field(Field::Tdp, v)),
+        );
+        col = col.push(card_section(
+            "TARIF & PERHITUNGAN",
+            column![
+                row![tariff_field, preset_field].spacing(12),
+                row![baseline_field, tdp_field].spacing(12),
+            ]
+            .spacing(12),
+        ));
+
+        let manual_mode = self.form.source == SourceMode::Manual;
+        let source_field = field(
+            "Mode",
+            pick_list(
+                vec![SourceMode::Auto, SourceMode::Manual],
+                Some(self.form.source),
+                Message::SourceSelected,
+            )
+            .font(theme::mono())
+            .text_size(13)
+            .padding(8)
+            .width(Length::Fill)
+            .style(theme::pick)
+            .menu_style(theme::pick_menu),
+        );
+        let manual_field = field(
+            "Watt manual",
+            text_input("200", &self.form.manual)
+                .font(theme::mono())
+                .size(13)
+                .padding(8)
+                .style(move |th, st| theme::input(th, st, self.form.invalid == Some(Field::Manual)))
+                .on_input_maybe(manual_mode.then_some(|v: String| Message::Field(Field::Manual, v))),
+        );
+        let autostart = checkbox(self.autostart)
+            .label("Jalankan otomatis saat Windows nyala (mulai tersembunyi di tray)")
+            .on_toggle(Message::ToggleAutostart)
+            .size(16)
+            .text_size(12)
+            .font(theme::mono())
+            .style(theme::checkbox_style)
+            .width(Length::Fill);
+        let actions = row![
+            autostart,
+            button(text("RESET HISTORY").size(10).font(theme::mono()))
+                .padding([7, 12])
+                .style(theme::btn_danger)
+                .on_press(Message::AskReset),
+            button(text("SIMPAN").size(10).font(theme::mono()))
+                .padding([7, 14])
+                .style(theme::btn_primary)
+                .on_press(Message::Save),
+        ]
+        .spacing(10)
+        .align_y(Vertical::Center)
+        .width(Length::Fill);
+        let mut source_col = column![
+            row![source_field, manual_field].spacing(12),
+            text("Watt manual aktif hanya pada mode Manual (watt tetap).")
+                .size(10)
+                .font(theme::mono())
+                .color(theme::MUTED2),
+            crate::ui::dashed::<Message>(theme::DIM, 1.0)
+                .width(Length::Fill)
+                .height(1),
+            actions,
+        ]
+        .spacing(12);
+        if !self.form.msg.is_empty() {
+            source_col = source_col.push(
+                text(self.form.msg.clone())
+                    .size(12)
+                    .font(theme::mono())
+                    .color(if self.form.msg_ok { theme::BLUE } else { theme::RED }),
+            );
+        }
+        col = col.push(card_section("SUMBER DAYA", source_col));
+
+        let (status_text, status_color) = match &self.update {
+            UpdateState::Checking => ("Memeriksa update…".to_string(), theme::MUTED),
+            UpdateState::UpToDate(v) => (format!("Sudah versi terbaru (v{v})."), theme::BLUE),
+            UpdateState::Available { version, .. } => (
+                format!("Versi baru tersedia: v{version}."),
+                theme::RED,
+            ),
+            UpdateState::Failed(e) => (e.clone(), theme::RED),
+        };
+        let mut update_row = row![
+            text("Versi terpasang").size(11).font(theme::mono()).color(theme::MUTED),
+            text(format!("v{VERSION}")).size(12).font(theme::mono()).color(theme::INK),
+            Space::new().width(Length::Fill),
+            button(text("CEK UPDATE").size(10).font(theme::mono()))
+                .padding([6, 12])
+                .style(theme::btn_ghost)
+                .on_press_maybe(
+                    (!matches!(self.update, UpdateState::Checking)).then_some(Message::CheckUpdate)
+                ),
+        ]
+        .spacing(10)
+        .align_y(Vertical::Center);
+        if let UpdateState::Available { url, .. } = &self.update {
+            update_row = update_row.push(
+                button(text("BUKA HALAMAN RILIS").size(10).font(theme::mono()))
+                    .padding([6, 10])
+                    .style(theme::btn_red)
+                    .on_press(Message::OpenUrl(url.clone())),
+            );
+        }
+        col = col.push(card_section(
+            "VERSI & UPDATE",
+            column![
+                update_row,
+                text(status_text).size(12).font(theme::mono()).color(status_color),
+                text("Cek update memakai GitHub Releases API.")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::MUTED2),
+            ]
+            .spacing(10),
+        ));
+
+        scrollable(container(col).padding([14, 22]))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+}
+
+fn pad(top: f32, right: f32, bottom: f32, left: f32) -> iced::Padding {
+    iced::Padding::default()
+        .top(top)
+        .right(right)
+        .bottom(bottom)
+        .left(left)
+}
+
+fn map_config_error(err: &str) -> (Option<Field>, String) {
+    let key = err
+        .strip_prefix("Nilai ")
+        .and_then(|s| s.strip_suffix(" tidak valid."));
+    match key {
+        Some("tariff") => (Some(Field::Tariff), "Nilai Tarif tidak valid.".to_string()),
+        Some("baselineW") => (Some(Field::Baseline), "Nilai Baseline tidak valid.".to_string()),
+        Some("tdpW") => (Some(Field::Tdp), "Nilai TDP tidak valid.".to_string()),
+        Some("manualW") => (Some(Field::Manual), "Nilai Watt manual tidak valid.".to_string()),
+        Some("source") => (Some(Field::Source), "Nilai Sumber tidak valid.".to_string()),
+        _ => (None, err.to_string()),
+    }
+}
+
+fn field<'a>(
+    label: &'static str,
+    control: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    column![
+        text(label).size(10).font(theme::mono()).color(theme::MUTED),
+        control.into(),
+    ]
+    .spacing(5)
+    .width(Length::Fill)
+    .into()
+}
+
+fn card_section<'a>(
+    title: &'static str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    container(
+        column![
+            text(title).size(18).font(theme::display()).color(theme::BLUE),
+            crate::ui::dashed::<Message>(theme::INK, 2.0)
+                .width(Length::Fill)
+                .height(2),
+            content.into(),
+        ]
+        .spacing(12),
+    )
+    .padding(16)
+    .width(Length::Fill)
+    .style(theme::panel)
+    .into()
+}
