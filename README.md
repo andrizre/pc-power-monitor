@@ -4,14 +4,12 @@
 
 **Pantau daya PC secara realtime dan perkirakan biaya listriknya dalam Rupiah.**
 
-[![Release Linux](https://img.shields.io/github/v/release/andrizre/pc-power-monitor?label=release%20linux)](https://github.com/andrizre/pc-power-monitor/releases/latest)
-[![Release Windows](https://img.shields.io/github/v/release/mharits197/pc-power-monitor?label=release%20windows)](https://github.com/mharits197/pc-power-monitor/releases/latest)
+[![Release](https://img.shields.io/github/v/release/mharits197/pc-power-monitor)](https://github.com/mharits197/pc-power-monitor/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x64-lightgrey)](#persyaratan)
 [![Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20iced-orange)](https://github.com/iced-rs/iced)
 
-[Download Linux (.deb/.rpm/.pkg.tar.zst)](https://github.com/andrizre/pc-power-monitor/releases/latest) ·
-[Download Windows (.exe)](https://github.com/mharits197/pc-power-monitor/releases/latest) ·
+[Download](https://github.com/mharits197/pc-power-monitor/releases/latest) ·
 [Panduan Linux](docs/linux.md) ·
 [Panduan LHM](docs/lhm-setup.md) ·
 [Changelog](CHANGELOG.md)
@@ -24,7 +22,6 @@
 
 PC Power Monitor adalah aplikasi desktop **Windows dan Linux** yang ditulis dengan Rust native (iced). Aplikasi membaca daya CPU dan GPU, menambahkan perkiraan daya komponen lain, lalu mengubahnya menjadi kWh dan Rupiah berdasarkan tarif PLN. Tanpa WebView, tanpa telemetri, dan seluruh data tersimpan lokal.
 
-> Repo ini adalah fork [andrizre/pc-power-monitor](https://github.com/andrizre/pc-power-monitor) dari upstream [mharits197/pc-power-monitor](https://github.com/mharits197/pc-power-monitor) (Windows). Fork ini menambahkan porting Linux (paket `.deb`/`.rpm`/`.pkg.tar.zst`, sensor RAPL/hwmon) dan mode gelap; build Windows tetap didukung dari source yang sama.
 
 ## Daftar isi
 
@@ -67,7 +64,7 @@ PC Power Monitor adalah aplikasi desktop **Windows dan Linux** yang ditulis deng
 
 ### Linux
 
-Unduh paket untuk distro kamu dari [Releases fork](https://github.com/andrizre/pc-power-monitor/releases/latest), lalu pasang:
+Unduh paket untuk distro kamu dari [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest), lalu pasang:
 
 | Distro | Paket | Perintah install |
 |---|---|---|
@@ -87,7 +84,7 @@ Update di Linux: unduh paket versi baru dari Releases lalu jalankan perintah ins
 
 ### Windows
 
-1. Unduh `PC-Power-Monitor-<versi>.exe` dari [Releases upstream](https://github.com/mharits197/pc-power-monitor/releases/latest).
+1. Unduh `PC-Power-Monitor-<versi>.exe` dari [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest).
 2. Simpan di folder permanen, lalu jalankan. Tidak perlu instalasi (portable, satu file).
 
 ## Mulai cepat
@@ -259,7 +256,7 @@ schtasks /Delete /TN LibreHardwareMonitor /F
 **Prasyarat:** [Rust stable](https://rustup.rs/) (edition 2021). Windows: MSVC Build Tools. Linux: `libxkbcommon-dev` dan `libwayland-dev` (Debian/Ubuntu) atau padanannya.
 
 ```bash
-git clone https://github.com/andrizre/pc-power-monitor.git
+git clone https://github.com/mharits197/pc-power-monitor.git
 cd pc-power-monitor
 
 cargo run                 # jalankan versi debug
@@ -306,7 +303,7 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-Di upstream, push tag `v*` memicu [workflow Release](.github/workflows/release.yml) yang membangun exe Windows dan membuat GitHub Release. Di fork ini, paket Linux dibangun dengan `packaging/build-linux-packages.sh` dan diunggah ke rilis tag yang sama.
+Push tag `v*` memicu [workflow Release](.github/workflows/release.yml) yang membangun exe Windows dan membuat GitHub Release. Paket Linux dibangun dengan `packaging/build-linux-packages.sh` dan diunggah ke rilis tag yang sama.
 
 ## Kontribusi
 
@@ -314,14 +311,13 @@ Issue dan pull request terbuka untuk siapa saja. Panduan lengkap pelaporan bug, 
 
 Ringkasan:
 
-1. Untuk perubahan besar, buka [issue](https://github.com/andrizre/pc-power-monitor/issues) lebih dulu.
+1. Untuk perubahan besar, buka [issue](https://github.com/mharits197/pc-power-monitor/issues) lebih dulu.
 2. Fork, lalu buat branch dari `master`.
 3. Pastikan `cargo test` lulus.
 4. Buka pull request dengan penjelasan perubahan. Sertakan screenshot jika mengubah UI.
 
 ## Kredit
 
-- [mharits197](https://github.com/mharits197) — aplikasi aslinya (Windows)
 - [iced](https://github.com/iced-rs/iced) untuk GUI
 - [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) untuk pembacaan sensor di Windows
 - [ksni](https://github.com/iovxw/ksni) untuk tray StatusNotifierItem di Linux

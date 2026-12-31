@@ -259,7 +259,9 @@ pub fn footer(_: &Theme) -> container::Style {
 
 pub fn pill(_: &Theme) -> container::Style {
     container::Style {
-        border: Border::default().color(Color::from_rgba8(0xF7, 0xF5, 0xEE, 0.5)).width(1.0),
+        border: Border::default()
+            .color(Color::from_rgba8(0xF7, 0xF5, 0xEE, 0.5))
+            .width(1.0),
         text_color: Some(palette().on_accent),
         ..Default::default()
     }
@@ -345,9 +347,11 @@ pub fn btn_tab(_: &Theme, status: button::Status, active: bool) -> button::Style
         (p.on_accent, p.blue_bg, p.on_accent)
     } else {
         match status {
-            button::Status::Hovered | button::Status::Pressed => {
-                (pill_fill(), p.on_accent, Color::from_rgba8(0xF7, 0xF5, 0xEE, 0.6))
-            }
+            button::Status::Hovered | button::Status::Pressed => (
+                pill_fill(),
+                p.on_accent,
+                Color::from_rgba8(0xF7, 0xF5, 0xEE, 0.6),
+            ),
             _ => (Color::TRANSPARENT, p.on_accent, pill_border()),
         }
     };
@@ -457,7 +461,11 @@ pub fn checkbox_style(_: &Theme, status: checkbox::Status) -> checkbox::Style {
         checkbox::Status::Disabled { is_checked } => (is_checked, false),
     };
     checkbox::Style {
-        background: if is_checked { p.blue_bg.into() } else { p.surface.into() },
+        background: if is_checked {
+            p.blue_bg.into()
+        } else {
+            p.surface.into()
+        },
         icon_color: p.on_accent,
         border: Border::default()
             .color(if hovered { p.blue } else { p.dim })

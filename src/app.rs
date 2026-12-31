@@ -58,12 +58,30 @@ impl fmt::Display for Preset {
 }
 
 pub const PRESETS: [Preset; 6] = [
-    Preset { label: "Custom", value: None },
-    Preset { label: "450 VA subsidi (415)", value: Some(415.0) },
-    Preset { label: "900 VA subsidi (605)", value: Some(605.0) },
-    Preset { label: "900 VA RTM (1.352)", value: Some(1352.0) },
-    Preset { label: "1300–2200 VA (1.444,70)", value: Some(1444.7) },
-    Preset { label: "3500 VA+ (1.699,53)", value: Some(1699.53) },
+    Preset {
+        label: "Custom",
+        value: None,
+    },
+    Preset {
+        label: "450 VA subsidi (415)",
+        value: Some(415.0),
+    },
+    Preset {
+        label: "900 VA subsidi (605)",
+        value: Some(605.0),
+    },
+    Preset {
+        label: "900 VA RTM (1.352)",
+        value: Some(1352.0),
+    },
+    Preset {
+        label: "1300–2200 VA (1.444,70)",
+        value: Some(1444.7),
+    },
+    Preset {
+        label: "3500 VA+ (1.699,53)",
+        value: Some(1699.53),
+    },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -302,8 +320,11 @@ pub fn spawn_worker(core: Shared, tx: mpsc::Sender<WorkerEvent>) {
 pub fn spawn_update_download(tx: mpsc::Sender<WorkerEvent>, release: crate::update::Release) {
     thread::spawn(move || {
         let res = (|| {
-            let url = release.asset_url.ok_or("Rilis tidak menyediakan file update.")?;
-            let exe = std::env::current_exe().map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
+            let url = release
+                .asset_url
+                .ok_or("Rilis tidak menyediakan file update.")?;
+            let exe = std::env::current_exe()
+                .map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
             let name = exe
                 .file_name()
                 .map(|n| format!("{}.new", n.to_string_lossy()))
@@ -400,7 +421,14 @@ impl App {
             let summary = calc::summarize(&c.samples, config.tariff, now);
             let history = calc::history_by_day(&c.samples, config.tariff, 90);
             let series = calc::series_24h(&c.samples, now);
-            (config, summary, history, series, c.cpu_name.clone(), c.tdp_detected)
+            (
+                config,
+                summary,
+                history,
+                series,
+                c.cpu_name.clone(),
+                c.tdp_detected,
+            )
         };
         spawn_update_check(tx.clone());
         let theme_mode = ThemeMode::from_str(&config.theme);
@@ -481,7 +509,7 @@ impl App {
                 );
                 platform::set_tray_tooltip(&tip);
                 self.samples_seen = self.samples_seen.wrapping_add(1);
-                if self.samples_seen == 1 || self.samples_seen % 5 == 0 {
+                if self.samples_seen == 1 || self.samples_seen.is_multiple_of(5) {
                     self.refresh_derived();
                 }
             }
@@ -517,7 +545,8 @@ impl App {
             }
             WorkerEvent::UpdateDownloaded(res) => {
                 let result = res.and_then(|new| {
-                    let exe = std::env::current_exe().map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
+                    let exe = std::env::current_exe()
+                        .map_err(|_| "Path aplikasi tidak ditemukan.".to_string())?;
                     crate::update::apply_update(&exe, &new)
                 });
                 match result {
@@ -525,7 +554,8 @@ impl App {
                         if platform::spawn_updated(&exe.to_string_lossy()) {
                             self.should_exit = true;
                         } else {
-                            self.update = UpdateState::Failed("Gagal menjalankan versi baru.".into());
+                            self.update =
+                                UpdateState::Failed("Gagal menjalankan versi baru.".into());
                         }
                     }
                     Err(e) => self.update = UpdateState::Failed(e),
@@ -555,7 +585,8 @@ impl App {
 
     fn save_form(&mut self) {
         let tdp_w = if self.form.tdp_auto {
-            self.tdp_detected.unwrap_or_else(|| parse_num(&self.form.tdp))
+            self.tdp_detected
+                .unwrap_or_else(|| parse_num(&self.form.tdp))
         } else {
             parse_num(&self.form.tdp)
         };
@@ -648,7 +679,7 @@ impl App {
                 if self.should_exit {
                     return iced::exit();
                 }
-                for action in platform::drain_tray_events() {
+                if let Some(action) = platform::drain_tray_events().into_iter().next() {
                     match action {
                         TrayAction::Toggle => {
                             return if self.window_visible {
@@ -747,20 +778,23 @@ impl App {
             Message::LhmSetup => {
                 if !self.lhm_busy {
                     #[cfg(windows)]
-            let installing = !self.lhm_installed;
+                    let installing = !self.lhm_installed;
                     self.lhm_busy = true;
                     self.lhm_error = false;
                     #[cfg(windows)]
                     {
                         self.lhm_msg = format!(
                             "{} setujui prompt admin.",
-                            if installing { "Memasang LHM…" } else { "Menyiapkan LHM…" }
+                            if installing {
+                                "Memasang LHM…"
+                            } else {
+                                "Menyiapkan LHM…"
+                            }
                         );
                     }
                     #[cfg(not(windows))]
                     {
-                        self.lhm_msg =
-                            "Mengatur izin sensor… setujui prompt admin.".to_string();
+                        self.lhm_msg = "Mengatur izin sensor… setujui prompt admin.".to_string();
                     }
                     spawn_lhm_setup(self.tx.clone());
                 }
@@ -932,17 +966,26 @@ impl App {
         match &self.update {
             UpdateState::Available { release } => {
                 right = right.push(
-                    button(text(format!("UPDATE v{}", release.version)).size(10).font(theme::mono()))
-                        .padding([6, 9])
-                        .style(theme::btn_update)
-                        .on_press(Message::InstallUpdate),
+                    button(
+                        text(format!("UPDATE v{}", release.version))
+                            .size(10)
+                            .font(theme::mono()),
+                    )
+                    .padding([6, 9])
+                    .style(theme::btn_update)
+                    .on_press(Message::InstallUpdate),
                 );
             }
             UpdateState::Downloading(_) => {
                 right = right.push(
-                    container(text("MENGUNDUH UPDATE…").size(10).font(theme::mono()).color(theme::on_accent()))
-                        .padding([6, 9])
-                        .style(theme::pill),
+                    container(
+                        text("MENGUNDUH UPDATE…")
+                            .size(10)
+                            .font(theme::mono())
+                            .color(theme::on_accent()),
+                    )
+                    .padding([6, 9])
+                    .style(theme::pill),
                 );
             }
             _ => {}
@@ -958,15 +1001,26 @@ impl App {
             .on_press(Message::ToggleTheme),
         );
         right = right.push(
-            container(text(self.status_label()).size(11).font(theme::mono()).color(theme::on_accent()))
-                .padding([6, 10])
-                .style(theme::pill),
+            container(
+                text(self.status_label())
+                    .size(11)
+                    .font(theme::mono())
+                    .color(theme::on_accent()),
+            )
+            .padding([6, 10])
+            .style(theme::pill),
         );
 
         container(
-            row![brand, Space::new().width(12), tabs, Space::new().width(Length::Fill), right]
-                .spacing(0)
-                .align_y(Vertical::Center),
+            row![
+                brand,
+                Space::new().width(12),
+                tabs,
+                Space::new().width(Length::Fill),
+                right
+            ]
+            .spacing(0)
+            .align_y(Vertical::Center),
         )
         .padding([0, 22])
         .height(56)
@@ -983,9 +1037,9 @@ impl App {
                 } else {
                     "DATA LOKAL · ~/.local/share/pc-power-monitor"
                 })
-                    .size(10)
-                    .font(theme::mono())
-                    .color(theme::muted2()),
+                .size(10)
+                .font(theme::mono())
+                .color(theme::muted2()),
                 Space::new().width(Length::Fill),
                 text(format!("MIT · v{VERSION}"))
                     .size(10)
@@ -1021,10 +1075,11 @@ impl App {
         container(
             row![
                 text(label).size(11).font(theme::mono()).color(theme::ink()),
-                crate::ui::dots(theme::dim())
-                    .width(Length::Fill)
-                    .height(2),
-                text(value).size(17).font(theme::heading()).color(theme::ink()),
+                crate::ui::dots(theme::dim()).width(Length::Fill).height(2),
+                text(value)
+                    .size(17)
+                    .font(theme::heading())
+                    .color(theme::ink()),
             ]
             .spacing(6)
             .align_y(Vertical::Bottom)
@@ -1072,7 +1127,11 @@ impl App {
             let installing = !self.lhm_installed;
             #[cfg(windows)]
             let btn_label = if self.lhm_busy {
-                if installing { "MEMASANG…" } else { "MENYIAPKAN…" }
+                if installing {
+                    "MEMASANG…"
+                } else {
+                    "MENYIAPKAN…"
+                }
             } else if self.lhm_installed {
                 "NYALAKAN LHM"
             } else {
@@ -1132,7 +1191,10 @@ impl App {
                     .size(98)
                     .font(theme::display())
                     .color(theme::ink()),
-                text("W").size(98).font(theme::display()).color(theme::blue()),
+                text("W")
+                    .size(98)
+                    .font(theme::display())
+                    .color(theme::blue()),
             ]
             .spacing(8)
             .align_y(Vertical::Bottom),
@@ -1164,14 +1226,23 @@ impl App {
         let cpu_label = if manual {
             "CPU"
         } else if self.lhm_live {
-            if cfg!(windows) { "CPU (LHM)" } else { "CPU (sensor)" }
+            if cfg!(windows) {
+                "CPU (LHM)"
+            } else {
+                "CPU (sensor)"
+            }
         } else {
             "CPU (estimasi)"
         };
         let lines = column![
             Self::receipt_line(cpu_label.to_string(), breakdown_val(cpu)),
             Self::receipt_line(
-                if cfg!(windows) { "GPU (nvidia-smi)" } else { "GPU" }.to_string(),
+                if cfg!(windows) {
+                    "GPU (nvidia-smi)"
+                } else {
+                    "GPU"
+                }
+                .to_string(),
                 breakdown_val(gpu),
             ),
             Self::receipt_line(
@@ -1199,7 +1270,10 @@ impl App {
             row![
                 text(label).size(11).font(theme::mono()).color(theme::ink()),
                 Space::new().width(Length::Fill),
-                text(value).size(18).font(theme::heading()).color(theme::ink()),
+                text(value)
+                    .size(18)
+                    .font(theme::heading())
+                    .color(theme::ink()),
             ]
             .width(Length::Fill)
             .into()
@@ -1226,25 +1300,45 @@ impl App {
                     .font(theme::mono())
                     .color(theme::ink()),
                 Space::new().width(Length::Fill),
-                text(avg_peak).size(22).font(theme::display()).color(theme::blue()),
+                text(avg_peak)
+                    .size(22)
+                    .font(theme::display())
+                    .color(theme::blue()),
             ]
             .width(Length::Fill),
         ]
         .spacing(4)
         .padding(pad(9.0, 0.0, 0.0, 0.0));
 
-        let mut body = column![rhead, crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2)];
+        let mut body = column![
+            rhead,
+            crate::ui::dashed::<Message>(theme::ink(), 2.0)
+                .width(Length::Fill)
+                .height(2)
+        ];
         if let Some(w) = warn {
             body = body.push(w);
         }
         body = body
             .push(hero)
-            .push(crate::ui::dashed::<Message>(theme::ink(), 1.0).width(Length::Fill).height(1))
+            .push(
+                crate::ui::dashed::<Message>(theme::ink(), 1.0)
+                    .width(Length::Fill)
+                    .height(1),
+            )
             .push(lines)
-            .push(crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2))
+            .push(
+                crate::ui::dashed::<Message>(theme::ink(), 2.0)
+                    .width(Length::Fill)
+                    .height(2),
+            )
             .push(totals)
             .push(Space::new().height(Length::Fill))
-            .push(crate::ui::dashed::<Message>(theme::ink(), 2.0).width(Length::Fill).height(2))
+            .push(
+                crate::ui::dashed::<Message>(theme::ink(), 2.0)
+                    .width(Length::Fill)
+                    .height(2),
+            )
             .push(
                 text("TERIMA KASIH · DATA TERSIMPAN LOKAL · MIT")
                     .size(9)
@@ -1288,12 +1382,14 @@ impl App {
                 .font(theme::display())
                 .color(theme::blue()),
             Space::new().width(Length::Fill),
-            container(
-                row![
-                    seg("24 JAM", chart::Range::Day, self.range == chart::Range::Day),
-                    seg("7 HARI", chart::Range::Week, self.range == chart::Range::Week),
-                ]
-            )
+            container(row![
+                seg("24 JAM", chart::Range::Day, self.range == chart::Range::Day),
+                seg(
+                    "7 HARI",
+                    chart::Range::Week,
+                    self.range == chart::Range::Week
+                ),
+            ])
             .style(theme::seg_box),
         ]
         .align_y(Vertical::Center);
@@ -1384,19 +1480,23 @@ impl App {
         } else {
             "—".to_string()
         };
-        let card = |label: &'static str, value: String, color: iced::Color| -> Element<'_, Message> {
-            container(
-                column![
-                    text(label).size(9).font(theme::mono()).color(theme::muted()),
-                    text(value).size(24).font(theme::display()).color(color),
-                ]
-                .spacing(2),
-            )
-            .padding([10, 12])
-            .width(Length::Fill)
-            .style(theme::panel)
-            .into()
-        };
+        let card =
+            |label: &'static str, value: String, color: iced::Color| -> Element<'_, Message> {
+                container(
+                    column![
+                        text(label)
+                            .size(9)
+                            .font(theme::mono())
+                            .color(theme::muted()),
+                        text(value).size(24).font(theme::display()).color(color),
+                    ]
+                    .spacing(2),
+                )
+                .padding([10, 12])
+                .width(Length::Fill)
+                .style(theme::panel)
+                .into()
+            };
         row![
             card("HARI INI", calc::format_rupiah(s.today_cost), theme::blue()),
             card("BULAN INI", calc::format_rupiah(s.month_cost), theme::ink()),
@@ -1431,11 +1531,31 @@ impl App {
                 .width(Length::Fill)
                 .height(2),
             row![
-                text("TANGGAL").size(10).font(theme::mono()).color(theme::muted()).width(120),
-                text("kWh").size(10).font(theme::mono()).color(theme::muted()).width(Length::Fill),
-                text("BIAYA").size(10).font(theme::mono()).color(theme::muted()).width(Length::Fill),
-                text("RATA-RATA").size(10).font(theme::mono()).color(theme::muted()).width(120),
-                text("PUNCAK").size(10).font(theme::mono()).color(theme::muted()).width(120),
+                text("TANGGAL")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted())
+                    .width(120),
+                text("kWh")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted())
+                    .width(Length::Fill),
+                text("BIAYA")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted())
+                    .width(Length::Fill),
+                text("RATA-RATA")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted())
+                    .width(120),
+                text("PUNCAK")
+                    .size(10)
+                    .font(theme::mono())
+                    .color(theme::muted())
+                    .width(120),
             ]
             .padding([8, 0]),
         ]
@@ -1628,7 +1748,9 @@ impl App {
         );
         let tdp_hint = if tdp_auto {
             match (self.tdp_detected, &self.cpu_name) {
-                (Some(w), Some(name)) => format!("Terdeteksi: {name} → {} W.", calc::format_number(w, 0)),
+                (Some(w), Some(name)) => {
+                    format!("Terdeteksi: {name} → {} W.", calc::format_number(w, 0))
+                }
                 (Some(w), None) => format!("Terdeteksi: {} W.", calc::format_number(w, 0)),
                 _ => "CPU tidak dikenali — pakai nilai manual.".to_string(),
             }
@@ -1733,7 +1855,9 @@ impl App {
                 .size(13)
                 .padding(8)
                 .style(move |th, st| theme::input(th, st, self.form.invalid == Some(Field::Manual)))
-                .on_input_maybe(manual_mode.then_some(|v: String| Message::Field(Field::Manual, v))),
+                .on_input_maybe(
+                    manual_mode.then_some(|v: String| Message::Field(Field::Manual, v)),
+                ),
         );
         let autostart = checkbox(self.autostart)
             .label(if cfg!(windows) {
@@ -1778,7 +1902,11 @@ impl App {
                 text(self.form.msg.clone())
                     .size(12)
                     .font(theme::mono())
-                    .color(if self.form.msg_ok { theme::blue() } else { theme::red() }),
+                    .color(if self.form.msg_ok {
+                        theme::blue()
+                    } else {
+                        theme::red()
+                    }),
             );
         }
         col = col.push(card_section("SUMBER DAYA", source_col));
@@ -1794,15 +1922,24 @@ impl App {
             UpdateState::Failed(e) => (e.clone(), theme::red()),
         };
         let mut update_row = row![
-            text("Versi terpasang").size(11).font(theme::mono()).color(theme::muted()),
-            text(format!("v{VERSION}")).size(12).font(theme::mono()).color(theme::ink()),
+            text("Versi terpasang")
+                .size(11)
+                .font(theme::mono())
+                .color(theme::muted()),
+            text(format!("v{VERSION}"))
+                .size(12)
+                .font(theme::mono())
+                .color(theme::ink()),
             Space::new().width(Length::Fill),
             button(text("CEK UPDATE").size(10).font(theme::mono()))
                 .padding([6, 12])
                 .style(theme::btn_ghost)
                 .on_press_maybe(
-                    (!matches!(self.update, UpdateState::Checking | UpdateState::Downloading(_)))
-                        .then_some(Message::CheckUpdate)
+                    (!matches!(
+                        self.update,
+                        UpdateState::Checking | UpdateState::Downloading(_)
+                    ))
+                    .then_some(Message::CheckUpdate)
                 ),
         ]
         .spacing(10)
@@ -1827,7 +1964,10 @@ impl App {
             "VERSI & UPDATE",
             column![
                 update_row,
-                text(status_text).size(12).font(theme::mono()).color(status_color),
+                text(status_text)
+                    .size(12)
+                    .font(theme::mono())
+                    .color(status_color),
                 text("Cek update memakai GitHub Releases API.")
                     .size(10)
                     .font(theme::mono())
@@ -1857,9 +1997,15 @@ fn map_config_error(err: &str) -> (Option<Field>, String) {
         .and_then(|s| s.strip_suffix(" tidak valid."));
     match key {
         Some("tariff") => (Some(Field::Tariff), "Nilai Tarif tidak valid.".to_string()),
-        Some("baselineW") => (Some(Field::Baseline), "Nilai Baseline tidak valid.".to_string()),
+        Some("baselineW") => (
+            Some(Field::Baseline),
+            "Nilai Baseline tidak valid.".to_string(),
+        ),
         Some("tdpW") => (Some(Field::Tdp), "Nilai TDP tidak valid.".to_string()),
-        Some("manualW") => (Some(Field::Manual), "Nilai Watt manual tidak valid.".to_string()),
+        Some("manualW") => (
+            Some(Field::Manual),
+            "Nilai Watt manual tidak valid.".to_string(),
+        ),
         Some("source") => (Some(Field::Source), "Nilai Sumber tidak valid.".to_string()),
         _ => (None, err.to_string()),
     }
@@ -1870,7 +2016,10 @@ fn field<'a>(
     control: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     column![
-        text(label).size(10).font(theme::mono()).color(theme::muted()),
+        text(label)
+            .size(10)
+            .font(theme::mono())
+            .color(theme::muted()),
         control.into(),
     ]
     .spacing(5)
@@ -1884,7 +2033,10 @@ fn card_section<'a>(
 ) -> Element<'a, Message> {
     container(
         column![
-            text(title).size(18).font(theme::display()).color(theme::blue()),
+            text(title)
+                .size(18)
+                .font(theme::display())
+                .color(theme::blue()),
             crate::ui::dashed::<Message>(theme::ink(), 2.0)
                 .width(Length::Fill)
                 .height(2),

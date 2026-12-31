@@ -64,7 +64,9 @@ impl Config {
             }
         };
         num("tariff", self.tariff, |n| n > 0.0)?;
-        num("baselineW", self.baseline_w, |n| (0.0..=1000.0).contains(&n))?;
+        num("baselineW", self.baseline_w, |n| {
+            (0.0..=1000.0).contains(&n)
+        })?;
         num("tdpW", self.tdp_w, |n| (1.0..=500.0).contains(&n))?;
         num("manualW", self.manual_w, |n| (0.0..=5000.0).contains(&n))?;
         if self.source != "auto" && self.source != "manual" {
@@ -104,10 +106,7 @@ pub fn data_dir() -> PathBuf {
         let base = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .map(|h| PathBuf::from(h).join(".local/share"))
-            })
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
             .unwrap_or_else(|| PathBuf::from("."));
         base.join("pc-power-monitor")
     }
@@ -162,19 +161,39 @@ pub fn load_config(dir: &Path) -> Config {
     let Some(obj) = v.as_object() else {
         return cfg;
     };
-    if let Some(n) = obj.get("tariff").and_then(|x| x.as_f64()).filter(|n| n.is_finite() && *n > 0.0) {
+    if let Some(n) = obj
+        .get("tariff")
+        .and_then(|x| x.as_f64())
+        .filter(|n| n.is_finite() && *n > 0.0)
+    {
         cfg.tariff = n;
     }
-    if let Some(n) = obj.get("baselineW").and_then(|x| x.as_f64()).filter(|n| n.is_finite() && (0.0..=1000.0).contains(n)) {
+    if let Some(n) = obj
+        .get("baselineW")
+        .and_then(|x| x.as_f64())
+        .filter(|n| n.is_finite() && (0.0..=1000.0).contains(n))
+    {
         cfg.baseline_w = n;
     }
-    if let Some(n) = obj.get("tdpW").and_then(|x| x.as_f64()).filter(|n| n.is_finite() && (1.0..=500.0).contains(n)) {
+    if let Some(n) = obj
+        .get("tdpW")
+        .and_then(|x| x.as_f64())
+        .filter(|n| n.is_finite() && (1.0..=500.0).contains(n))
+    {
         cfg.tdp_w = n;
     }
-    if let Some(n) = obj.get("manualW").and_then(|x| x.as_f64()).filter(|n| n.is_finite() && (0.0..=5000.0).contains(n)) {
+    if let Some(n) = obj
+        .get("manualW")
+        .and_then(|x| x.as_f64())
+        .filter(|n| n.is_finite() && (0.0..=5000.0).contains(n))
+    {
         cfg.manual_w = n;
     }
-    if let Some(s) = obj.get("source").and_then(|x| x.as_str()).filter(|s| *s == "auto" || *s == "manual") {
+    if let Some(s) = obj
+        .get("source")
+        .and_then(|x| x.as_str())
+        .filter(|s| *s == "auto" || *s == "manual")
+    {
         cfg.source = s.to_string();
     }
     if let Some(b) = obj.get("tdpAuto").and_then(|x| x.as_bool()) {
@@ -245,13 +264,21 @@ mod tests {
     use super::*;
 
     fn s(t: i64, w: f64) -> Sample {
-        Sample { t, w, cpu: None, gpu: None }
+        Sample {
+            t,
+            w,
+            cpu: None,
+            gpu: None,
+        }
     }
 
     #[test]
     fn config_validation_and_store_roundtrip() {
         let bad = serde_json::json!({ "tariff": -1, "baselineW": 50, "tdpW": 65, "source": "auto", "manualW": 200 });
-        assert_eq!(validate_config(&bad).unwrap_err(), "Nilai tariff tidak valid.");
+        assert_eq!(
+            validate_config(&bad).unwrap_err(),
+            "Nilai tariff tidak valid."
+        );
         let good = serde_json::json!({ "tariff": 1352, "baselineW": 50, "tdpW": 65, "source": "manual", "manualW": 250 });
         let cfg = validate_config(&good).unwrap();
         assert_eq!(cfg.tariff, 1352.0);
@@ -279,11 +306,15 @@ mod tests {
 
     #[test]
     fn config_validate_rejects_out_of_range() {
-        let mut cfg = Config::default();
-        cfg.tdp_w = 0.5;
+        let cfg = Config {
+            tdp_w: 0.5,
+            ..Config::default()
+        };
         assert_eq!(cfg.validate().unwrap_err(), "Nilai tdpW tidak valid.");
-        cfg = Config::default();
-        cfg.source = "other".into();
+        let cfg = Config {
+            source: "other".into(),
+            ..Config::default()
+        };
         assert_eq!(cfg.validate().unwrap_err(), "Nilai source tidak valid.");
     }
 }

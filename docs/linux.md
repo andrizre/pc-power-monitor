@@ -1,12 +1,12 @@
 # PC Power Monitor di Linux
 
-Versi Linux ini berasal dari fork [andrizre/pc-power-monitor](https://github.com/andrizre/pc-power-monitor)
+Versi Linux ini berasal dari fork [mharits197/pc-power-monitor](https://github.com/mharits197/pc-power-monitor)
 (upstream: [mharits197/pc-power-monitor](https://github.com/mharits197/pc-power-monitor), Windows).
 Fitur, perhitungan, dan tampilannya sama; yang berbeda adalah sumber sensor dan integrasi desktopnya.
 
 ## Pasang
 
-Unduh paket untuk distro kamu dari [Releases fork](https://github.com/andrizre/pc-power-monitor/releases/latest):
+Unduh paket untuk distro kamu dari [Releases](https://github.com/mharits197/pc-power-monitor/releases/latest):
 
 | Distro | Paket | Perintah |
 |---|---|---|
@@ -117,7 +117,7 @@ Prasyarat: Rust stable dan library sistem untuk iced/winit
 `wayland-devel` di Fedora; `libxkbcommon`, `wayland` di Arch).
 
 ```bash
-git clone https://github.com/andrizre/pc-power-monitor.git
+git clone https://github.com/mharits197/pc-power-monitor.git
 cd pc-power-monitor
 cargo run                 # jalankan versi debug
 cargo test                # unit test

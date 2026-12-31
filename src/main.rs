@@ -65,8 +65,8 @@ fn main() -> iced::Result {
     app::spawn_worker(core.clone(), tx.clone());
     let rx = Arc::new(Mutex::new(rx));
 
-    let icon = platform::icon_rgba()
-        .and_then(|(rgba, w, h)| window::icon::from_rgba(rgba, w, h).ok());
+    let icon =
+        platform::icon_rgba().and_then(|(rgba, w, h)| window::icon::from_rgba(rgba, w, h).ok());
 
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut window_settings = window::Settings {
@@ -91,12 +91,7 @@ fn main() -> iced::Result {
 
     iced::application(
         move || {
-            let state = app::App::new(
-                boot_core.clone(),
-                boot_rx.clone(),
-                boot_tx.clone(),
-                hidden,
-            );
+            let state = app::App::new(boot_core.clone(), boot_rx.clone(), boot_tx.clone(), hidden);
             (state, app::App::boot())
         },
         app::App::update,

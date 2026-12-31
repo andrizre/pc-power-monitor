@@ -1,33 +1,21 @@
 # Changelog
 
-Semua perubahan penting project ini dicatat di file ini.
+Semua perubahan penting dicatat di file ini. Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/lang/id/).
 
-Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
-
-## [0.6.2] - 2026-12-31
+## [Unreleased]
 
 ### Added
-- **Mode gelap**: tema Sistem/Terang/Gelap di Pengaturan (Sistem mengikuti OS: registry Windows, `gsettings`/GTK/KDE di Linux), tombol **GELAP/TERANG** di bar atas, pintasan **Ctrl+D**. Pilihan tersimpan di `config.json` (`theme`).
+- **Dukungan Linux**: paket `.deb`, `.rpm`, dan `.pkg.tar.zst` x86_64 dari `packaging/build-linux-packages.sh`, lengkap dengan desktop entry dan ikon. Sensor CPU dari RAPL/hwmon `zenpower` (tombol **IZINKAN SENSOR** untuk izin baca RAPL via pkexec + aturan udev), GPU NVIDIA via `nvidia-smi` dan AMD via hwmon `amdgpu`, tray StatusNotifierItem, autostart `.desktop`, data XDG. Panduan: `docs/linux.md`.
+- **Mode gelap**: tema Sistem/Terang/Gelap di Pengaturan (Sistem mengikuti OS), tombol **GELAP/TERANG** di bar atas, pintasan **Ctrl+D**. Pilihan tersimpan di `config.json` (`theme`).
 - **Interval sampel** 1/2/5 detik di Pengaturan (`sampleSecs`), berlaku seketika.
-- **Ekspor CSV** riwayat harian dari tab Riwayat ke folder Downloads (pemisah `;`, desimal koma untuk Excel/LibreOffice Indonesia).
+- **Ekspor CSV** riwayat harian dari tab Riwayat ke folder Downloads (pemisah `;`, desimal koma).
 - Pintasan keyboard: **Ctrl+1** Pantau, **Ctrl+2** Riwayat, **Ctrl+3** Pengaturan, **Ctrl+D** tema.
 - `--help` dan `--version` di baris perintah.
-- README diperbarui: cara install dan uninstall lengkap untuk Linux (.deb/.rpm/.pkg.tar.zst) dan Windows, screenshot terang/gelap.
+- README: cara install dan uninstall lengkap untuk Linux dan Windows, screenshot terang/gelap.
 
 ### Fixed
 - Sampel estimasi pertama tidak lagi melonjak (beban CPU awal dihitung dari interval startup beberapa milidetik); sampel pertama kini melaporkan beban 0.
-
-## [0.6.1] - 2026-12-31
-
-### Added
-- **Versi Linux** (fork andrizre): paket `.deb`, `.rpm`, dan `.pkg.tar.zst` x86_64 dari `packaging/build-linux-packages.sh`, lengkap dengan desktop entry dan ikon.
-- Sensor Linux: daya CPU dari RAPL (domain package, multi-socket, tahan wraparound) atau hwmon (`zenpower`/label CPU), GPU AMD dari hwmon `amdgpu` selain `nvidia-smi`, beban CPU dari `/proc/stat`, nama CPU dari `/proc/cpuinfo`.
-- Tombol **IZINKAN SENSOR** di Linux: izin baca RAPL sekali klik lewat `pkexec` + aturan udev permanen (pengganti setup LHM di Windows).
-- Tray StatusNotifierItem (ksni, tanpa GTK), autostart `~/.config/autostart`, data di `~/.local/share/pc-power-monitor` (XDG), buka URL via `xdg-open`.
-- Cek update Linux mengarah ke rilis fork dan membuka halaman rilis; update tidak dipasang otomatis karena file dimiliki package manager.
-
-### Changed
-- Tanpa host tray (mis. GNOME tanpa ekstensi AppIndicator), menutup jendela kini keluar dari aplikasi alih-alih bersembunyi tanpa jalan kembali.
+- Bayangan panel struk dihapus: renderer software (tiny-skia) menggambarnya sebagai blok hitam dan lambat.
 
 ## [0.6.0] - 2026-12-31
 

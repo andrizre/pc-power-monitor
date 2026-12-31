@@ -30,11 +30,15 @@ pub fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
     let rgba = match info.color_type {
         png::ColorType::Rgba => bytes.to_vec(),
         png::ColorType::Rgb => bytes
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|c| [c[0], c[1], c[2], 255])
             .collect(),
         png::ColorType::GrayscaleAlpha => bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .flat_map(|c| [c[0], c[0], c[0], c[1]])
             .collect(),
         png::ColorType::Grayscale => bytes.iter().flat_map(|&g| [g, g, g, 255]).collect(),
@@ -162,7 +166,7 @@ mod linux_tray {
             match icon_rgba() {
                 Some((rgba, w, h)) => {
                     let mut argb = Vec::with_capacity(rgba.len());
-                    for px in rgba.chunks_exact(4) {
+                    for px in rgba.as_chunks::<4>().0 {
                         argb.extend_from_slice(&[px[3], px[0], px[1], px[2]]);
                     }
                     vec![Icon {
@@ -335,7 +339,9 @@ fn auto_launch() -> Option<auto_launch::AutoLaunch> {
 
 #[cfg(windows)]
 pub fn autostart_enabled() -> bool {
-    auto_launch().map(|a| a.is_enabled().unwrap_or(false)).unwrap_or(false)
+    auto_launch()
+        .map(|a| a.is_enabled().unwrap_or(false))
+        .unwrap_or(false)
 }
 
 #[cfg(windows)]
@@ -623,10 +629,9 @@ pub fn bring_to_front() {
 #[cfg(windows)]
 pub fn system_dark() -> Option<bool> {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
-    let subkey: Vec<u16> =
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
-            .encode_utf16()
-            .collect();
+    let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
+        .encode_utf16()
+        .collect();
     let name: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
     let mut value: u32 = 1;
     let mut size = 4u32;
@@ -666,8 +671,8 @@ pub fn system_dark() -> Option<bool> {
             return Some(true);
         }
     }
-    let kdeglobals = std::env::var_os("HOME")
-        .map(|h| std::path::PathBuf::from(h).join(".config/kdeglobals"));
+    let kdeglobals =
+        std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config/kdeglobals"));
     if let Some(path) = kdeglobals {
         if let Ok(text) = std::fs::read_to_string(path) {
             for line in text.lines() {

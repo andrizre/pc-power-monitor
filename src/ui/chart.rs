@@ -121,8 +121,14 @@ impl<Message> Program<Message, iced::Theme> for ChartProgram<'_> {
         let (t0, t1) = match self.range {
             Range::Day => (self.now - 86_400_000, self.now),
             Range::Week => (
-                self.points.first().map(|p| p.t).unwrap_or(self.now - 7 * 86_400_000),
-                self.points.last().map(|p| p.t + 3_600_000).unwrap_or(self.now),
+                self.points
+                    .first()
+                    .map(|p| p.t)
+                    .unwrap_or(self.now - 7 * 86_400_000),
+                self.points
+                    .last()
+                    .map(|p| p.t + 3_600_000)
+                    .unwrap_or(self.now),
             ),
         };
         let span = (t1 - t0).max(1) as f64;
@@ -134,11 +140,7 @@ impl<Message> Program<Message, iced::Theme> for ChartProgram<'_> {
         let mut guard = 0;
         while tick <= y_max + step * 0.5 && guard < 12 {
             let gy = y(tick).round() + 0.5;
-            frame.fill_rectangle(
-                Point::new(ml, gy),
-                Size::new(pw, 1.0),
-                theme::grid(),
-            );
+            frame.fill_rectangle(Point::new(ml, gy), Size::new(pw, 1.0), theme::grid());
             let is_lowest = (tick - y_min).abs() < 1e-6;
             let label = if is_lowest {
                 format!("{} W", calc::format_number(tick, 0))
@@ -282,7 +284,11 @@ impl<Message> Program<Message, iced::Theme> for ChartProgram<'_> {
             size: iced::Pixels(10.0),
             font: theme::mono(),
             align_x: Horizontal::Right.into(),
-            align_y: if above { Vertical::Bottom } else { Vertical::Top },
+            align_y: if above {
+                Vertical::Bottom
+            } else {
+                Vertical::Top
+            },
             ..Default::default()
         });
 
@@ -294,8 +300,7 @@ impl<Message> Program<Message, iced::Theme> for ChartProgram<'_> {
 
         // hover crosshair + tooltip
         if let Some(c) = state.cursor {
-            if c.x >= ml - 4.0 && c.x <= ml + pw + 4.0 && c.y >= mt - 4.0 && c.y <= baseline + 4.0
-            {
+            if c.x >= ml - 4.0 && c.x <= ml + pw + 4.0 && c.y >= mt - 4.0 && c.y <= baseline + 4.0 {
                 let mut best: Option<(f32, &SeriesPoint)> = None;
                 for p in &valid {
                     let px = x(p.t);
